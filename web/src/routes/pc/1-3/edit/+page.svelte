@@ -1,5 +1,5 @@
 <script lang="ts">
-  import '#lib/styles/shadcn.css';
+  import DetailPage from '#lib/pc/DetailPage.svelte';
   import AssessmentPlan from '#lib/pc/AssessmentPlan.svelte';
   import {resolve} from '$app/paths';
   import {Button} from '#lib/components/ui/button/index.js';
@@ -7,7 +7,7 @@
   let {data,form}=$props();
 </script>
 <svelte:head><title>수급자 평가 기록 · MTech</title></svelte:head>
-<main>
+<DetailPage>
   <a href={resolve('/pc/[[menu]]',{menu:'1-3'})}>평가 양식 목록</a>
   <h1>수급자 평가 기록</h1>
   {#if form?.message}<p role="alert">{form.message}</p>{/if}
@@ -60,7 +60,7 @@
       </form>
     {/if}
   {/if}
-</main>
+</DetailPage>
 <style>
-  main{max-width:64rem;margin:2rem auto;padding:1.5rem}h1,h2{font-size:1.65rem;font-weight:bold;margin:1rem 0}h2{font-size:1.25rem}form{display:flex;align-items:end;gap:1rem;flex-wrap:wrap;margin:1rem 0}label{display:grid;gap:.3rem}select,textarea{border:1px solid currentColor;border-radius:.4rem;padding:.4rem}a{text-decoration:underline}p[role=alert]{font-weight:bold}li{margin:.6rem 0}
+  form{display:flex;align-items:end;gap:1rem;flex-wrap:wrap;margin:1rem 0}label{display:grid;gap:.3rem}select,textarea{border:1px solid currentColor;border-radius:.4rem;padding:.4rem}a{text-decoration:underline}p[role=alert]{font-weight:bold}li{margin:.6rem 0}
 </style>

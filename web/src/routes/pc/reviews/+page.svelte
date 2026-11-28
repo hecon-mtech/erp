@@ -1,9 +1,9 @@
 <script lang="ts">
+  import DetailPage from '#lib/pc/DetailPage.svelte';
   import ReviewSources from '#lib/pc/ReviewSources.svelte';
   import {resolve} from '$app/paths';
   import {Input} from '#lib/components/ui/input/index.js';
   import {Button} from '#lib/components/ui/button/index.js';
-  import '#lib/styles/shadcn.css';
   let {data,form}=$props();
   let pending=$state(false);
   let proposal=$state<{date:string;resident:string;fingerprint:string;style:string;method:string;draft:string}|null>(null);
@@ -18,7 +18,7 @@
   }
 </script>
 <svelte:head><title>하루·월간 기록 검토</title></svelte:head>
-<main>
+<DetailPage>
   <nav><a href={resolve('/pc/[[menu]]',{menu:'2-9'})}>급여 제공내역</a></nav>
   <h1>하루·월간 기록 검토</h1>
   <form method="GET"><label>수급자<select name="residentId" value={data.resident} required><option value="">선택</option>
@@ -76,10 +76,10 @@
       </form>
     </section>
   {/if}
-</main>
+</DetailPage>
 <style>
- main{max-width:70rem;margin:2rem auto;padding:1rem}h1,h2,h3{font-weight:650;margin:.8rem 0}h1{font-size:2rem}h2{font-size:1.35rem}
+
  form{display:flex;flex-wrap:wrap;align-items:end;gap:1rem;margin:1rem 0}label{display:grid;gap:.4rem}a{text-decoration:underline}
  textarea,select{border:1px solid #888;border-radius:.4rem;padding:.4rem}section,article{border-top:1px solid #888;margin-top:1rem;padding:1rem 0}
- @media print{main>*:not(article),article :global(button){display:none}article{border:0}}
+ @media print{ :global(main) > :not(article),article :global(button){display:none}article{border:0}}
 </style>

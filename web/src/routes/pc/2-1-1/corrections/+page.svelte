@@ -1,5 +1,5 @@
 <script lang="ts">
- import '#lib/styles/shadcn.css';
+  import DetailPage from '#lib/pc/DetailPage.svelte';
  import {resolve} from '$app/paths';
  import {Input} from '#lib/components/ui/input/index.js';
  import {Button} from '#lib/components/ui/button/index.js';
@@ -12,7 +12,7 @@
  const status=$derived(changed||data.audit.latest.status);
 </script>
 <svelte:head><title>식사 기록 정정 이력 · MTech</title></svelte:head>
-<main><a href={resolve('/pc/[[menu]]',{menu:'2-1-1'})}>끼니별 식사 조회</a><h1>식사 기록 {data.audit.mealId} · {data.audit.latest.revision}차</h1>
+<DetailPage><a href={resolve('/pc/[[menu]]',{menu:'2-1-1'})}>끼니별 식사 조회</a><h1>식사 기록 {data.audit.mealId} · {data.audit.latest.revision}차</h1>
   <p>최초 입력 직원 {data.audit.latest.recorder} · {new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'medium',timeStyle:'short'}).format(data.audit.latest.occurredAt*1000)}</p>
   <dl>{#each Object.entries(labels) as [key,label] (key)}<dt>{label}</dt><dd>{show(key,data.audit.latest[key as keyof typeof data.audit.latest])}</dd>{/each}</dl>
   <h2>정정 이력</h2>{#each data.audit.history as r (r.revision)}
@@ -34,5 +34,5 @@
     <label>정정 사유<Input name="changeReason" required/></label><Button type="submit">정정 차수 저장</Button>
   </form>
   {/if}
-</main>
-<style>main{max-width:64rem;margin:2rem auto;padding:1rem}form{display:flex;align-items:end;gap:.75rem;flex-wrap:wrap}label{display:grid}select{padding:.4rem;border:1px solid currentColor;border-radius:.4rem}h1,h2{font-weight:bold;margin:1rem 0}dl{display:grid;grid-template-columns:auto 1fr;gap:.3rem 1rem}a{text-decoration:underline}</style>
+</DetailPage>
+<style>form{display:flex;align-items:end;gap:.75rem;flex-wrap:wrap}label{display:grid}select{padding:.4rem;border:1px solid currentColor;border-radius:.4rem}dl{display:grid;grid-template-columns:auto 1fr;gap:.3rem 1rem}a{text-decoration:underline}</style>

@@ -48,5 +48,31 @@ class WorkspaceChat(FacilityServer):
         self.assertEqual(403,status)
         self.assertEqual(1,self.db.execute("SELECT count(*) FROM pc_record").fetchone()[0])
 
+    def test_required_field_forms_and_temporal_replies(self):
+        self.db.executemany("INSERT INTO staff_role VALUES ('editor',?)",[('admissions_clerk',),('pc_family_viewer',)])
+        def send(**body):
+            return self.http('editor','/api/meal-chat','POST',body)[1]
+        def ask(text,previous=None):
+            return send(history=[dict(role='user',content=text)],continuation=previous)
+        def token(reply): return reply['result']['continuation']
+        first=ask('1번 수급자 입소')
+        self.assertEqual('datetime',first['result']['fields'][0]['type'])
+        partial=ask('2026년 11월 25일',token(first))
+        self.assertEqual('2026-11-25',partial['result']['fields'][0]['initial'])
+        self.assertNotIn('confirmation',partial['requiredFields'])
+        clock=ask('오후 3시',token(partial))
+        self.assertIn('2026-11-25T15:00:00+09:00',clock['message'])
+        self.assertEqual('confirm',clock['result']['form'])
+        spoof=send(action='fields',fields=dict(admittedAt='2026-11-25T15:00:00+09:00',residentId='7'),continuation=token(first))
+        self.assertEqual('error',spoof['status'])
+        review=send(action='fields',fields=dict(admittedAt='2026-11-25T15:00:00+09:00'),continuation=token(first))
+        self.assertEqual(clock['message'],review['message'])
+        dash=ask('수급자 전체 현황')
+        self.assertEqual('기준일',dash['result']['fields'][0]['label'])
+        current=ask('지금',token(dash))
+        self.assertEqual('success',current['status'],current)
+        selected=send(action='fields',fields=dict(date='2026-11-25'),continuation=token(dash))
+        self.assertEqual('success',selected['status'],selected)
+
 if __name__=='__main__':
     unittest.main()

@@ -15,6 +15,10 @@ globalThis.fetch=async function(/** @type {RequestInfo | URL} */ url,/** @type {
     }else{
       fn='extract_menu_fields';args={values:{site:'1층',checkItem:'비상구',status:'정상'},evidence:{site:'1층',checkItem:'비상구',status:'글에 없는 결과'}};
     }
+  }else if(last==='1번 수급자 입소'){
+    fn='care_admit';args={residentId:1};
+  }else if(last==='수급자 전체 현황'){
+    fn='care_facility_dashboard';args={};
   }else if(last==='메뉴 목록'){
     fn='care_workspace_schema';args={};
   }else if(last==='8-1 직원 대장을 만들자'){

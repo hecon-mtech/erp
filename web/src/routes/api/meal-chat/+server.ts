@@ -13,9 +13,10 @@ import {authenticatedStaff,testCookie} from '#lib/server/staff-session.ts';
 
 import {resultReferences,type Workflow} from '#lib/server/workflow-intent.ts';
 
+import {chatFields,fieldPatch,isInstant,temporalReply} from '#lib/server/chat-fields.ts';
+import {instant} from '#lib/server/care/input.ts';
 import {reviewDischarge} from '#lib/server/care/discharge-review.ts';
 
-const fieldLabels:Record<string,string>={residentId:'수급자 번호',admissionId:'입소 번호',templateVersionId:'평가 양식 번호',assessedOn:'평가일',admittedAt:'입소 일시',dischargedAt:'퇴소 일시',planVersionId:'계획 버전 번호',assessmentId:'평가 번호',expectedRevision:'현재 수정 차수'};
 const labels:Record<string,string>={breakfast:'아침',lunch:'점심',dinner:'저녁',snack:'간식'};
 export const POST:RequestHandler=async event=>{
   const usedTools:string[]=[];
@@ -61,7 +62,7 @@ export const POST:RequestHandler=async event=>{
       else if(candidates.length===1 && ['네','예','응','맞아','맞아요'].includes(response))confirmedId=candidates[0].id;
     }
     let command:Command|undefined;
-    if(input?.action){
+    if(input?.action && input.action!=='fields'){
       const pending=chat.state?.command;
       if(input.action==='cancel'){
         chat.discard();
@@ -85,16 +86,29 @@ export const POST:RequestHandler=async event=>{
       }else throw new CareError(400,'invalid_selection','조회 조건을 다시 확인해 주세요.');
     } else {
       const h=input?.history;
-      if(!Array.isArray(h)||!h.length||h.length>16||h.at(-1)?.role!=='user'||!h.every(t=>t&&['user','assistant'].includes(t.role)&&typeof t.content==='string'&&t.content.trim()&&t.content.length<=2000))
+      const isForm=input?.action==='fields';
+      if(!isForm && (!Array.isArray(h)||!h.length||h.length>16||h.at(-1)?.role!=='user'||!h.every(t=>t&&['user','assistant'].includes(t.role)&&typeof t.content==='string'&&t.content.trim()&&t.content.length<=2000)))
         throw new CareError(400,'invalid_history','메시지를 확인해 주세요.');
-      const turn=await interpretWorkflow(h.map((t:Turn)=>({role:t.role,content:t.content})),fetch,prior,grants,menus);
+      const utterance=isForm?'':String(h.at(-1).content);
+      const collecting=prior?.phase==='collecting' && previousOp && chat.state?.command ? prior : undefined;
+      let patch:Record<string,unknown>|undefined;
+      if(isForm){
+        if(!collecting||!previousOp)throw new CareError(400,'expired_command','입력할 업무를 다시 선택해 주세요.');
+        patch=fieldPatch(chatFields(collecting.missing,previousOp.fields,collecting.fields),input.fields);
+      }else if(collecting && collecting.missing.length===1){
+        const key=collecting.missing[0],value=temporalReply(key,utterance,collecting.fields[key]);
+        if(value)patch={[key]:value};
+      }
+      const turn=patch && previousOp && prior?{kind:'catalog' as const,toolName:'care_'+previousOp.operation.replaceAll('.','_'),command:{
+        operation:previousOp.operation,arguments:{...prior.fields,...patch,...(patch.values?{values:{...prior.fields.values as object,...patch.values as object}}:{})}
+      }}:await interpretWorkflow(h.map((t:Turn)=>({role:t.role,content:t.content})),fetch,prior,grants,menus);
       usedTools.push(turn.toolName??({cancel:'cancel_task',catalog:'catalog',ask:'ask_staff',residents:'list_residents',lookup:'compare_meal'})[turn.kind]);
       if(prior?.phase==='review'||turn.kind==='cancel')chat.discard();
       if(turn.kind==='cancel')return reply({operation:prior?.operation??null,status:'success',message:'진행 중인 업무를 취소했습니다.',requiredFields:[],result:null,error:null});
       if(turn.kind==='ask'){
         const op=turn.operation??(turn.draft?'meal.compare':prior?.operation??'');
         const workflow=state(op,turn.draft??prior?.fields??{},'collecting',turn.fields);
-        return reply({operation:op||null,status:'needs_input',message:turn.message,requiredFields:turn.fields,result:{continuation:chat.save({workflow})},error:null});
+        return reply({operation:op||null,status:'needs_input',message:turn.message,requiredFields:turn.fields,result:{form:'clarify',fields:chatFields(turn.fields.length?turn.fields:['operation'],{},{}),continuation:chat.save({workflow})},error:null});
       }
       if(turn.kind==='catalog'){
         const op=catalogTools.find(o=>o.operation===turn.command.operation)!;
@@ -102,15 +116,26 @@ export const POST:RequestHandler=async event=>{
         requirePermission(staff.id,op.permission);
         command=turn.command;
         if(Object.hasOwn(op.fields,'requestId'))command.arguments.requestId=randomUUID();
-        const review=op.operation==='discharge'?reviewDischarge(command.arguments,h.at(-1).content,prior?.operation==='discharge'?prior.fields:{}):workspaceReview(command,menus);
+        const review=op.operation==='discharge'?reviewDischarge(command.arguments,isForm?Object.values(input.fields).join(' '):utterance,prior?.operation==='discharge'?prior.fields:{}):workspaceReview(command,menus);
         const missing=review?.missing??op.required.filter(key=>command!.arguments[key]==null);
+        for(const key of op.required.filter(isInstant)){
+          const value=command.arguments[key];
+          if(typeof value!=='string'||missing.includes(key))continue;
+          if(isForm || patch?.[key] || /(?:\d{1,2}[:시]|자정|정오|지금|현재)/.test(utterance) || prior?.fields[key]===value){
+            try{instant(value,key);continue;}catch{/* Collect the missing clock below. */}
+          }
+          const date=value.match(/^\d{4}-\d{2}-\d{2}/)?.[0];
+          if(date)command.arguments[key]=date;else delete command.arguments[key];
+          missing.push(key);
+        }
+        const controls=chatFields(missing,op.fields,command.arguments);
         const phase=op.operation==='register'||!missing.length?'review':'collecting';
         const continuation=chat.save({command,workflow:state(op.operation,command.arguments,phase,missing)});
         if(op.operation==='register')return reply({operation:op.operation,status:'needs_input',message:'등록할 수급자의 이름과 생년월일을 확인해 주세요.',requiredFields:missing,result:{form:'register',name:command.arguments.name??'',birthDate:command.arguments.birthDate??'',continuation},error:null});
-        if(missing.length)return reply({operation:op.operation,status:'needs_input',message:review?.message??'다음 항목을 알려주세요. '+missing.map(k=>fieldLabels[k]??k).join(', '),requiredFields:missing,result:{continuation},error:null});
+        if(missing.length)return reply({operation:op.operation,status:'needs_input',message:review?.message??'다음 항목을 알려주세요. '+controls.map(f=>f.label+(f.type==='datetime'&&f.initial?' ('+f.initial+'의 시각)':'')).join(', '),requiredFields:missing,result:{form:'fields',fields:controls,continuation},error:null});
         if(op.method!=='GET'){
           const fields=Object.entries(command.arguments).filter(([k])=>k!=='requestId');
-          return reply({operation:op.operation,status:'needs_input',message:review?.message??op.description+'\n'+fields.map(([k,v])=>k+' · '+(typeof v==='object'?JSON.stringify(v):v)).join('\n'),requiredFields:['confirmation'],result:{form:'confirm',continuation},error:null});
+          return reply({operation:op.operation,status:'needs_input',message:review?.message??op.description+'\n'+fields.map(([k,v])=>chatFields([k],op.fields,command!.arguments)[0].label+' · '+(typeof v==='object'?JSON.stringify(v):v)).join('\n'),requiredFields:['confirmation'],result:{form:'confirm',continuation},error:null});
         }
       }else if(turn.kind==='residents'){
         listResidents=true;
@@ -137,7 +162,7 @@ export const POST:RequestHandler=async event=>{
     const answer=await response.json();
     if(answer.status==='success'||answer.result?.unresolved)usedTools.push(operation);
     if(command){
-      if(answer.status==='needs_input')return reply({...answer,result:{continuation:chat.save({command,workflow:state(operation,command.arguments,'collecting',answer.requiredFields)})}});
+      if(answer.status==='needs_input')return reply({...answer,result:{form:'fields',fields:chatFields(answer.requiredFields,catalogTools.find(o=>o.operation===operation)!.fields,command.arguments),continuation:chat.save({command,workflow:state(operation,command.arguments,'collecting',answer.requiredFields)})}});
       if(answer.status!=='success')return reply(answer,response.status);
       const menu=menus.find(m=>m.code===command.arguments.menu);
       const message=operation==='workspace.list' && menu?menu.title+' · '+answer.result.rows.length+'건':

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import '#lib/styles/shadcn.css';
+  import DetailPage from '#lib/pc/DetailPage.svelte';
   import {resolve} from '$app/paths';
   import {Button} from '#lib/components/ui/button/index.js';
   import {Input} from '#lib/components/ui/input/index.js';
@@ -8,7 +8,7 @@
   const format=(time:number)=>new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'short',timeStyle:'short'}).format(time*1000);
 </script>
 <svelte:head><title>입소·등급·생활실 이력 · MTech</title></svelte:head>
-<main>
+<DetailPage>
   <a href={resolve('/pc/[[menu]]',{menu:'1-1'})}>수급자 목록</a><h1>입소·등급·생활실 이력</h1>
   <form method="GET">
     <label>수급자<select name="residentId" required><option value="">선택</option>{#each data.roster as r (r.residentId)}<option value={r.residentId} selected={r.residentId===data.history?.resident.id}>{r.name} · {r.birthDate} · {r.residentId}</option>{/each}</select></label>
@@ -45,7 +45,7 @@
       <label>적용 시작일<Input type="date" name="effectiveOn" required/></label><label>유효 종료일<Input type="date" name="validUntil" required/></label><Button type="submit">등급 저장</Button>
     </form>
   {/if}
-</main>
+</DetailPage>
 <style>
-  main{max-width:64rem;margin:2rem auto;padding:1.5rem}h1,h2{font-size:1.65rem;font-weight:bold;margin:1rem 0}h2{font-size:1.25rem}form{display:flex;align-items:end;gap:1rem;flex-wrap:wrap;margin:1rem 0}label{display:grid;gap:.3rem}select{border:1px solid currentColor;border-radius:.4rem;padding:.4rem}a{text-decoration:underline}p[role=alert]{font-weight:bold}li{margin:.6rem 0}
+  form{display:flex;align-items:end;gap:1rem;flex-wrap:wrap;margin:1rem 0}label{display:grid;gap:.3rem}select{border:1px solid currentColor;border-radius:.4rem;padding:.4rem}a{text-decoration:underline}p[role=alert]{font-weight:bold}li{margin:.6rem 0}
 </style>

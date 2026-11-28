@@ -1,4 +1,5 @@
 <script lang="ts">
+  import TableViewport from '#lib/pc/TableViewport.svelte';
   import CaseCandidates from './domains/CaseCandidates.svelte';
   import OperationsCalendar from './domains/OperationsCalendar.svelte';
   import PatrolScanner from './domains/PatrolScanner.svelte';
@@ -66,23 +67,23 @@
 {/if}
 {#if w.coverage}
   <section><h2>조회 기간의 항목별 현황</h2>
-    <div class="results"><table><thead><tr><th>대상</th><th>확인 항목</th><th>최근 상태</th><th>일자</th><th>작성자</th><th>원기록 번호</th></tr></thead>
+    <TableViewport><table><thead><tr><th>대상</th><th>확인 항목</th><th>최근 상태</th><th>일자</th><th>작성자</th><th>원기록 번호</th></tr></thead>
       <tbody>{#each w.coverage as c (c.subjectId+'-'+c.category)}<tr><td>{c.subjectName}</td><td>{c.category}</td><td>{c.status}</td><td>{c.date??'—'}</td><td>{c.recorder??'—'}</td><td>{c.recordId??'—'}</td></tr>{:else}<tr><td colspan="6">조회 조건에 해당하는 등록 대상이 없습니다.</td></tr>{/each}</tbody>
-    </table></div>
+    </table></TableViewport>
   </section>
   <h2>원기록</h2>
 {/if}
-<div class="results"><table>
+<TableViewport><table>
   <thead><tr><th>일자</th><th>대상</th><th>업무 내역</th><th>작성자</th><th>기록 번호</th></tr></thead>
   <tbody>{#each w.rows.filter(r=>w.menu.code!=='6-4' || r.date===date) as row,i (row.code+'-'+row.id+'-'+i)}
     <tr><td>{row.date}</td><td>{row.subjectName}</td><td><dl>{#each Object.entries(row.values) as [key,value] (key)}
       <div><dt>{label(row.code,key)}</dt><dd>{value}</dd></div>{/each}</dl></td><td>{row.recorder||'—'}</td><td>{#if correctableMenus.has(row.code)}<a href={resolve('/pc/corrections')+'?'+new URLSearchParams({menu:row.code,id:String(row.id)})}>{row.code} · {row.id} 이력</a>{:else}{row.code} · {row.id}{/if}</td></tr>
   {:else}<tr><td colspan="5">해당 기간에 기록이 없습니다.</td></tr>{/each}</tbody>
-</table></div>
+</table></TableViewport>
 <style>
   form,.sources{display:flex;flex-wrap:wrap;align-items:end;gap:.8rem;margin:1rem 0}
   label{display:grid;gap:.35rem}select{background:#241f2f;color:inherit;border:1px solid #655b72;border-radius:.4rem;padding:.45rem}
   details{padding:1rem;border:1px solid #51455c;border-radius:.6rem}summary{cursor:pointer;font-weight:650}
-  .sources a,.import{text-decoration:underline}.results{overflow:auto}table{width:100%;border-collapse:collapse}td,th{padding:.7rem;border-bottom:1px solid #51455c;text-align:left;vertical-align:top}dl,dd{margin:0}dl div{display:flex;gap:.7rem}dt{font-weight:600}
-  @media print{form,details,.sources{display:none}.results{overflow:visible}}
+  .sources a,.import{text-decoration:underline}table{width:100%;border-collapse:collapse}td,th{padding:.7rem;border-bottom:1px solid #51455c;text-align:left;vertical-align:top}dl,dd{margin:0}dl div{display:flex;gap:.7rem}dt{font-weight:600}
+  @media print{form,details,.sources{display:none}}
 </style>

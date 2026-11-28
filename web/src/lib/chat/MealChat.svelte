@@ -1,4 +1,6 @@
 <script lang="ts">
+  import MissingFields from './MissingFields.svelte';
+  import type {ChatField} from './field-types.ts';
   import {Button} from '#lib/components/ui/button/index.js';
   import {Input} from '#lib/components/ui/input/index.js';
   import Orbit from './Orbit.svelte';
@@ -10,10 +12,15 @@
   type Item={residentId:number;name:string;date:string|null;meal:string;stays:Stay[]};
   const meals:Record<string,string>={breakfast:'아침',lunch:'점심',dinner:'저녁',snack:'간식'};
   type Message={role:'user'|'assistant';content:string;items?:Item[];view?:string;tools?:string[];data?:unknown;table?:{columns:string[];rows:(string|number)[][]};residents?:Resident[]};
+  let fields=$state<ChatField[]>([]);
   let input=$state(''), busy=$state(false), messages=$state<Message[]>([]);
   let choices=$state<Person[]>([]), continuation=$state<string|null>(null), hasNext=$state(false);
-  type Action={action:'register';name:string;birthDate:string}|{action:'confirm'|'cancel'};
+  type Action={action:'fields';fields:Record<string,string>}|{action:'register';name:string;birthDate:string}|{action:'confirm'|'cancel'};
   let form=$state(''), initialName=$state(''),initialBirthDate=$state('');
+  function submitFields(values:Record<string,string>){
+    const summary=fields.map(f=>f.label+' · '+values[f.key]).join(', ');
+    return submit(summary,undefined,false,form==='fields'?{action:'fields',fields:values}:undefined);
+  }
   function cancelForm(){void submit('취소',undefined,false,{action:'cancel'});}
   let error=$state('');
   let errorTools=$state<string[]>([]);
@@ -28,7 +35,7 @@
       const reply=await res.json();
       if(!res.ok||reply.status==='error'){errorTools=tools;throw new Error(reply.error?.message??'응답을 받지 못했습니다.');}
       messages.push({role:'user',content:value.trim()},{role:'assistant',content:reply.message,tools,table:reply.result?.table,data:reply.operation==='register'||reply.result?.table?undefined:reply.result?.data,residents:reply.result?.residents,items:reply.result?.items,view:reply.result?.view});
-      form=reply.result?.form??'';initialName=reply.result?.name??'';initialBirthDate=reply.result?.birthDate??'';
+      fields=reply.result?.fields??[];form=reply.result?.form??'';initialName=reply.result?.name??'';initialBirthDate=reply.result?.birthDate??'';
       choices=reply.result?.people??[];continuation=reply.result?.continuation??null;hasNext=Boolean(reply.result?.nextPage);input='';
     }catch(e){error=e instanceof Error?e.message:'연결을 확인해 주세요.';}
     finally{busy=false;}
@@ -81,6 +88,8 @@
   </div>
   {#if form==='register'}
     {#key continuation}<ResidentRegistration {initialName} {initialBirthDate} {busy} save={(name,birthDate)=>submit('등록',undefined,false,{action:'register',name,birthDate})} cancel={cancelForm}/>{/key}
+  {:else if form==='fields'||form==='clarify'}
+    {#key continuation}<MissingFields {fields} {busy} save={submitFields} cancel={cancelForm}/>{/key}
   {:else if form==='confirm'}
     <div><Button disabled={busy} onclick={()=>submit('확인',undefined,false,{action:'confirm'})}>확인하고 저장</Button> <Button variant="outline" disabled={busy} onclick={cancelForm}>취소</Button></div>
   {/if}

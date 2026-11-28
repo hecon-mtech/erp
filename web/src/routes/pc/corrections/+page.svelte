@@ -1,11 +1,11 @@
 <script lang="ts">
+  import DetailPage from '#lib/pc/DetailPage.svelte';
   import {resolve} from '$app/paths';
   import {Input} from '#lib/components/ui/input/index.js';
   import {Button} from '#lib/components/ui/button/index.js';
-  import '#lib/styles/shadcn.css';
   let {data,form}=$props();
 </script>
-<main>
+<DetailPage>
   <a href={resolve('/pc/[[menu]]',{menu:data.menu.code})}>{data.title}</a>
   <h1>원기록 #{data.row.recordId} · {data.row.revision}차</h1>
   {#if form?.message}<p role="alert">{form.message}</p>{/if}
@@ -24,5 +24,5 @@
       <p>이전 값 {JSON.stringify(revision.prior)}</p><p>정정값 {JSON.stringify(revision.revised)}</p>
     </details>
   {:else}<p>정정 이력이 없습니다.</p>{/each}
-</main>
-<style>main{max-width:65rem;margin:2rem auto;padding:1rem}form{display:flex;flex-wrap:wrap;align-items:end;gap:1rem;margin:1rem 0}label{display:grid;gap:.3rem}h1,h2{font-size:1.4rem;font-weight:600;margin:1rem 0}a{text-decoration:underline}</style>
+</DetailPage>
+<style>form{display:flex;flex-wrap:wrap;align-items:end;gap:1rem;margin:1rem 0}label{display:grid;gap:.3rem}a{text-decoration:underline}</style>

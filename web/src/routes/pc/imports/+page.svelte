@@ -1,5 +1,6 @@
 <script lang="ts">
-  import '#lib/styles/shadcn.css';
+  import TableViewport from '#lib/pc/TableViewport.svelte';
+  import DetailPage from '#lib/pc/DetailPage.svelte';
   import {importColumns,importEntities,importLabels,type Entity} from '#lib/pc/import-types.ts';
   import {resolve} from '$app/paths';
   import {Button} from '#lib/components/ui/button/index.js';
@@ -9,7 +10,7 @@
   const labels={create:'신규',link:'기존 대상 연결',mapped:'이미 연결',error:'오류'};
 </script>
 <svelte:head><title>시설 자료 이전 · MTech</title></svelte:head>
-<main>
+<DetailPage>
   <a href={resolve('/pc/[[menu]]',{menu:'9-1-1'})}>초기 기준 자료와 설정</a>
   <h1>시설 자료 이전</h1>
   {#if form?.message}<p role="alert">{form.message}</p>{/if}
@@ -29,8 +30,8 @@
     {@const b=data.batch}
     <h2>배치 {b.batchId} · {importLabels[b.entity]} · {b.source} · {b.status==='confirmed'?'확정':'검토 대기'}</h2>
     <p>총 {b.totals.rows}행 · 신규 {b.totals.create} · 연결 {b.totals.link} · 이미 연결 {b.totals.mapped} · 오류 {b.totals.error}</p>
-    <div class="scroll"><table><thead><tr><th>행</th><th>원본 키</th><th>이름·명칭</th>{#if b.entity==='resident'}<th>생년월일</th>{/if}<th>대상 번호</th><th>처리</th><th>오류</th></tr></thead>
-    <tbody>{#each b.rows as r (r.line)}<tr><td>{r.line}</td><td>{r.sourceKey}</td><td>{r.name}</td>{#if b.entity==='resident'}<td>{r.birthDate}</td>{/if}<td>{r.targetId??'—'}</td><td>{labels[r.status]}</td><td>{r.error??'—'}</td></tr>{/each}</tbody></table></div>
+    <TableViewport><table><thead><tr><th>행</th><th>원본 키</th><th>이름·명칭</th>{#if b.entity==='resident'}<th>생년월일</th>{/if}<th>대상 번호</th><th>처리</th><th>오류</th></tr></thead>
+    <tbody>{#each b.rows as r (r.line)}<tr><td>{r.line}</td><td>{r.sourceKey}</td><td>{r.name}</td>{#if b.entity==='resident'}<td>{r.birthDate}</td>{/if}<td>{r.targetId??'—'}</td><td>{labels[r.status]}</td><td>{r.error??'—'}</td></tr>{/each}</tbody></table></TableViewport>
     {#if b.status==='preview' && b.totals.error===0 && data.writable}
       <form method="POST" action="?/confirm">
         <input type="hidden" name="requestId" value={data.requestId}/><input type="hidden" name="batchId" value={b.batchId}/>
@@ -38,9 +39,9 @@
       </form>
     {/if}
   {/if}
-</main>
+</DetailPage>
 <style>
-  main{max-width:75rem;margin:2rem auto;padding:1.5rem}h1,h2{font-weight:700;margin:1rem 0}h1{font-size:2rem}
+
   a{text-decoration:underline}form{display:flex;gap:1rem;align-items:end;flex-wrap:wrap;border:1px solid currentColor;border-radius:.5rem;padding:1rem;margin:1rem 0}
-  select{padding:.45rem;border:1px solid currentColor;border-radius:.4rem;background:inherit;color:inherit}label{display:grid;gap:.3rem}form p{width:100%}.scroll{overflow:auto}table{width:100%;border-collapse:collapse}td,th{padding:.5rem;text-align:left;border-bottom:1px solid currentColor}
+  select{padding:.45rem;border:1px solid currentColor;border-radius:.4rem;background:inherit;color:inherit}label{display:grid;gap:.3rem}form p{width:100%}table{width:100%;border-collapse:collapse}td,th{padding:.5rem;text-align:left;border-bottom:1px solid currentColor}
 </style>

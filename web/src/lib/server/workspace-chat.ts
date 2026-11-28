@@ -6,6 +6,7 @@ import type {Command} from './chat-catalog.ts';
 
 export function permittedOperation(op:{operation:string;permission:string},grants:Set<string>){
   if(!grants.has(op.permission))return false;
+  if(op.operation==='facility.dashboard' && !grants.has('care.read'))return false;
   if(op.operation==='family.shareIssue' && !grants.has('month_review.write'))return false;
   if(op.operation.startsWith('review.') && (!grants.has('care.read')||!grants.has('pc.care.read')))return false;
   return true;

@@ -1,9 +1,9 @@
 <script lang="ts">
+  import DetailPage from '#lib/pc/DetailPage.svelte';
   import {invalidateAll} from '$app/navigation';
   import {resolve} from '$app/paths';
   import {Button} from '#lib/components/ui/button/index.js';
   import {Input} from '#lib/components/ui/input/index.js';
-  import '#lib/styles/shadcn.css';
   let {data}=$props();
   let grantId=$state(''), reportId=$state(''), scope=$state('days'), expiresOn=$state('');
   let result=$state<{link:string;proof:string;shareId:number}|null>(null);
@@ -47,7 +47,7 @@
   }
 </script>
 <svelte:head><title>보호자 문서 공유 · MTech</title><meta name="referrer" content="no-referrer"/></svelte:head>
-<main>
+<DetailPage>
   <a href={resolve('/pc/[[menu]]',{menu:'10-6'})}>보호자 계정 연결</a>
   <h1>보호자 문서 공유</h1>
   <form onsubmit={issue}>
@@ -69,8 +69,8 @@
       {#if !s.revoked}<form onsubmit={(event)=>revoke(event,s.id)}><label>회수 사유<Input name="reason" required/></label><Button type="submit" variant="outline" disabled={busy}>회수</Button></form>{/if}
     </article>
   {:else}<p>발급한 문서가 없습니다.</p>{/each}
-</main>
+</DetailPage>
 <style>
-  main{max-width:64rem;margin:auto;padding:2rem;font-family:system-ui,sans-serif}h1,h2,h3{font-weight:650;margin:1rem 0}h1{font-size:2rem}
+
   form{display:flex;gap:.8rem;align-items:end;flex-wrap:wrap}label{display:grid;gap:.35rem;margin:.6rem 0}select{color:inherit;border:1px solid #7778;padding:.4rem}section,article{margin:1rem 0;border-bottom:1px solid #8887;padding-bottom:1rem}
 </style>

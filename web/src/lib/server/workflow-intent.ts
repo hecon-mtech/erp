@@ -56,7 +56,9 @@ export function mergeIntent(operation:string,patch:Row,change:IntentChange,prior
     // A date on an unrelated previous task must not become the default for a new write.
     if(typeof value==='string' && /^\d{4}-\d{2}-\d{2}/.test(value) && fields[field]!==value){
       const evidence=change.dateEvidence?.[field];
-      if(fields[field]!==value.slice(0,10) && !utterance.includes(value.slice(0,10)) && !(evidence?.trim() && utterance.includes(evidence)))continue;
+      const writtenDays=Array.from(utterance.matchAll(/(\d{4})\s*(?:년\s*|[./-])(\d{1,2})\s*(?:월\s*|[./-])(\d{1,2})(?!\d)/g),
+        m=>m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0'));
+      if(!writtenDays.includes(value.slice(0,10)) && fields[field]!==value.slice(0,10) && !utterance.includes(value.slice(0,10)) && !(evidence?.trim() && utterance.includes(evidence)))continue;
     }
     if(/Id$/.test(field)||field==='expectedRevision'){
       const numbers:string[]=utterance.match(/(?<![0-9.-])[0-9]+(?![0-9.-])/g)??[];
