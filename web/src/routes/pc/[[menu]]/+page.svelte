@@ -2,6 +2,7 @@
   import '#lib/styles/shadcn.css';
   import {Button} from '#lib/components/ui/button/index.js';
   import {Input} from '#lib/components/ui/input/index.js';
+  import EntryForm from '#lib/pc/EntryForm.svelte';
   import catalog from '#lib/pc/menu.json';
   import {screens} from '#lib/pc/reports.ts';
   import {resolve} from '$app/paths';
@@ -43,8 +44,9 @@
       {/if}
       {#if ['assessments','pressure'].includes(data.screen)}<p>{data.date.slice(0,4)}년 {Number(data.date.slice(5,7))<=6?'상반기':'하반기'}</p>{/if}
       {#if data.screen==='monthly'}<p>{data.date.slice(0,4)}년 · 등록된 입퇴소 이력 기준</p><Button variant="outline" onclick={()=>window.print()}>통계 출력</Button>{/if}
+      {#if form?.message}<p role="alert">{form.message}</p>{/if}
+      <EntryForm {data}/>
       {#if data.screen==='outing-entry'}
-        {#if form?.message}<p role="alert">{form.message}</p>{/if}
         <h2>출발 등록</h2>
         <form method="POST" action="?/outing">
           <input type="hidden" name="action" value="depart"/><input type="hidden" name="requestId" value={'depart-'+data.requestId}/>

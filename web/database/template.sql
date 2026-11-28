@@ -134,4 +134,17 @@ CREATE TABLE IF NOT EXISTS outing (
 CREATE UNIQUE INDEX IF NOT EXISTS outing_open ON outing(admission_id) WHERE returned_at IS NULL;
 CREATE INDEX IF NOT EXISTS outing_departure ON outing(admission_id,departed_at);
 INSERT OR IGNORE INTO role_permission VALUES ('admissions_clerk','outing.write'),('care_worker','outing.write');
+CREATE TABLE IF NOT EXISTS consultation (
+  id INTEGER PRIMARY KEY,
+  resident_id INTEGER NOT NULL REFERENCES resident(id),
+  occurred_at INTEGER NOT NULL,
+  participant TEXT NOT NULL CHECK(participant IN ('resident','guardian')),
+  summary TEXT NOT NULL,
+  follow_up TEXT,
+  recorder TEXT NOT NULL REFERENCES staff(google_sub)
+) STRICT;
+CREATE INDEX IF NOT EXISTS consultation_date ON consultation(occurred_at);
+INSERT OR IGNORE INTO role_permission VALUES
+ ('admissions_clerk','consultation.write'), ('admissions_clerk','consultation.read'),
+ ('assessor','consultation.write'), ('assessor','consultation.read');
 COMMIT;

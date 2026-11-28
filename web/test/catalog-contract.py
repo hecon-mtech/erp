@@ -46,6 +46,13 @@ class CatalogContract(FacilityServer):
         self.assertEqual((stay,'admitted','2','301호'),tuple(row[k] for k in ('admissionId','status','grade','roomName')))
         self.assertIsNone(call('residents.get',residentId=resident,at=at('08:59'))['roomName'])
 
+        consult = call('consultation.record','assessor',residentId=resident,occurredAt=at('10:00'),
+                       participant='guardian',summary='보호자 상담',followUp='다음 상담 예약')
+        visits = call('consultation.list','assessor',date=date)['rows']
+        self.assertIn((consult['consultationId'],'보호자 상담','다음 상담 예약'),[(r['id'],r['summary'],r['followUp']) for r in visits])
+        self.assertEqual(403,self.http('reader','/api/consultations?date='+date)[0])
+        self.assertEqual([],call('consultation.list','assessor',date='2026-11-15')['rows'])
+
         templates = call('forms.list')
         form_id = 1000005  # Shared fictional fall assessment.
         self.assertIn(form_id,[r['id'] for r in templates])

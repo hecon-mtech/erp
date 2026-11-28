@@ -13,6 +13,47 @@ class PcMenus(FacilityServer):
         headers = {'cookie': 'session='+self.sessions[actor], 'origin': self.url, 'accept':'text/html'}
         return request.urlopen(request.Request(self.url+path, data=body, headers=headers)).read().decode()
 
+    def test_inputs(self):
+        self.db.execute("INSERT OR IGNORE INTO staff_role VALUES ('meal_staff','admissions_clerk')")
+        def submit(menu, query, fields):
+            page = self.page('/pc/'+menu+query)
+            fields['requestId'] = re.search(r'name="requestId" value="([^"]+)"',page)[1]
+            return self.page('/pc/'+menu+'?/save',form=fields)
+
+        registered = submit('1-1','',dict(name='상담검수',birthDate='1944-01-02'))
+        self.assertIn('1944-01-02',registered)
+        resident = self.db.execute("SELECT id FROM resident WHERE name='상담검수'").fetchone()[0]
+        consult = submit('1-4','?date=2026-11-14',dict(residentId=resident,participant='guardian',
+            time='2026-11-14T11:00',summary='보호자와 일정 논의',followUp='차주 확인'))
+        self.assertIn('보호자와 일정 논의',consult)
+        self.assertEqual(('차주 확인','meal_staff'),self.db.execute(
+            'SELECT follow_up,recorder FROM consultation WHERE resident_id=?',(resident,)).fetchone())
+
+        query = '?'+parse.urlencode(dict(date='2026-11-14',meal='lunch',name='예시가람'))
+        page = self.page('/pc/2-1-1'+query)
+        plan = re.search(r'<option value="(1:\d+)"',page)[1]
+        meal = submit('2-1-1',query,dict(plan=plan,name='예시가람',date='2026-11-14',time='12:25',
+            meal='lunch',status='provided',actualDiet='검수식',actualHelp='부분 도움',intake='half'))
+        self.assertIn('검수식',meal)
+        status, result = self.http('reader','/api/admissions/1/meals?date=2026-11-14')
+        self.assertEqual(200,status)
+        self.assertTrue(any(r['actualDiet']=='검수식' and r['intake']=='half' for r in result['meals']))
+
+    def test_consultation_http(self):
+        path='/api/consultations'
+        body=dict(requestId='consult-http',residentId=1,occurredAt='2026-11-14T10:00:00+09:00',
+                  participant='resident',summary='산책 일정 상담')
+        self.assertEqual(403,self.http('reader',path,'POST',body)[0])
+        first=self.http('assessor',path,'POST',body)
+        self.assertEqual(201,first[0])
+        self.assertEqual(first,self.http('assessor',path,'POST',body))
+        self.assertEqual(409,self.http('assessor',path,'POST',{**body,'summary':'다른 내용'})[0])
+        self.assertEqual(400,self.http('assessor',path,'POST',{**body,'requestId':'invalid','participant':'other'})[0])
+        self.assertEqual(404,self.http('assessor',path,'POST',{**body,'requestId':'missing','residentId':99999})[0])
+        status, data=self.http('assessor',path+'?date=2026-11-14')
+        self.assertEqual(200,status)
+        self.assertIn(first[1]['consultationId'],[r['id'] for r in data['rows']])
+
     def test_pc(self):
         catalog = json.loads((WEB/'src/lib/pc/menu.json').read_text())
         items = [m for section in catalog for m in section['menus']]

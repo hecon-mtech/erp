@@ -1,8 +1,9 @@
+import {savePcEntry} from '#lib/server/pc-entries.ts';
 import {error,fail,redirect} from '@sveltejs/kit';
 import {randomUUID} from 'node:crypto';
 import type {Actions, PageServerLoad} from './$types';
 import catalog from '#lib/pc/menu.json';
-import {categoryLabels,screens,statusLabels} from '#lib/pc/reports.ts';
+import {categoryLabels,intakeLabels,screens,statusLabels} from '#lib/pc/reports.ts';
 import {authenticatedStaff} from '#lib/server/staff-session.ts';
 
 type Report={columns:string[];rows:string[][]};
@@ -69,20 +70,31 @@ export const load:PageServerLoad=async({cookies,params,url,fetch,setHeaders})=>{
     const data=await read('/api/assessment-templates');
     report={columns:['양식 번호','평가 양식','버전'],rows:data.map((r:{id:number;title:string;version:number})=>[String(r.id),r.title,String(r.version)])};
   }
+  const plans:{id:string;label:string}[]=[];
+  if(screen==='consultations'){
+    const records=await read('/api/consultations?'+new URLSearchParams({date}));
+    const roster=await read('/api/residents');
+    stays=roster.residents.filter((r:Resident)=>match(r.name)).map((r:Resident)=>({id:r.residentId,label:r.name+' · '+r.birthDate+' · '+r.residentId}));
+    type Consultation={name:string;participant:string;occurredAt:number;summary:string;followUp:string|null;recorder:string};
+    report={columns:['수급자','대상','상담 시각','상담 내용','후속 조치','작성 직원'],rows:records.rows.filter((r:Consultation)=>match(r.name)).map((r:Consultation)=>[
+      r.name,r.participant==='guardian'?'보호자':'본인',new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',timeStyle:'short'}).format(r.occurredAt*1000),r.summary,r.followUp??'—',r.recorder])};
+  }
   if(screen==='meal'&&name){
     const data=await read('/api/meal-comparison?'+new URLSearchParams({name,date,meal:serving}));
     if(data.people.length===1){
-      report={columns:['입소 건','구분','시각','식사 형태','도움'],rows:[]};
+      report={columns:['입소 건','구분','시각','식사 형태','도움','섭취량','사유','관찰 사항','조치'],rows:[]};
       for(const stay of data.stays){
-        for(const p of stay.plans)report.rows.push([String(stay.admissionId),'유효 계획',p.scheduled_time,p.planned_diet??'—',p.assistance_level]);
-        for(const r of stay.records)report.rows.push([String(stay.admissionId),({provided:'제공',not_provided:'미제공',not_applicable:'대상 아님'} as Record<string,string>)[r.status],new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hour12:false}).format(r.occurredAt*1000),r.actualDiet??'—',r.actualHelp??'—']);
+        for(const p of stay.plans)plans.push({id:stay.admissionId+':'+p.id,label:'입소 '+stay.admissionId+' · '+p.scheduled_time+' · '+(p.planned_diet??'식사')+' · 계획 '+p.id});
+        for(const p of stay.plans)report.rows.push([String(stay.admissionId),'유효 계획',p.scheduled_time,p.planned_diet??'—',p.assistance_level,'—','—','—','—']);
+        for(const r of stay.records)report.rows.push([String(stay.admissionId),({provided:'제공',not_provided:'미제공',not_applicable:'대상 아님'} as Record<string,string>)[r.status],new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hour12:false}).format(r.occurredAt*1000),r.actualDiet??'—',r.actualHelp??'—',intakeLabels[r.intake]??'—',r.reason??'—',r.observation??'—',r.actionTaken??'—']);
       }
     }else report={columns:['이름','생년월일','수급자 번호'],rows:data.people.map((p:{name:string;birthDate:string;id:number})=>[p.name,p.birthDate,String(p.id)])};
   }
-  return {menu,screen,date,name,serving,report,stays,outside,requestId:randomUUID()};
+  return {menu,screen,date,name,serving,report,stays,outside,plans,requestId:randomUUID()};
 };
 
 export const actions:Actions={
+  save:savePcEntry,
   outing:async({request,params,fetch,cookies,url})=>{
     if(!authenticatedStaff(cookies))redirect(303,'/');
     if(params.menu!=='1-5')error(404);

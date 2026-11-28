@@ -637,5 +637,44 @@
     ],
     "details": "kind는 outing(외출) 또는 overnight(외박). 시각에는 시간대를 포함합니다.",
     "permission": "care.read"
+  },
+  {
+    "operation": "consultation.list",
+    "description": "상담일 기준 수급자·보호자 상담 내용과 후속 조치 조회",
+    "requirement": "CF01 · 1-4",
+    "method": "GET",
+    "path": "/api/consultations",
+    "fields": {
+      "date": "string"
+    },
+    "required": [
+      "date"
+    ],
+    "details": "participant는 resident(본인) 또는 guardian(보호자).",
+    "permission": "consultation.read"
+  },
+  {
+    "operation": "consultation.record",
+    "description": "수급자 또는 보호자 상담 기록 작성",
+    "requirement": "CF01 · 1-4",
+    "method": "POST",
+    "path": "/api/consultations",
+    "fields": {
+      "residentId": "integer",
+      "occurredAt": "string",
+      "participant": "string",
+      "summary": "string",
+      "followUp": "string",
+      "requestId": "string"
+    },
+    "required": [
+      "residentId",
+      "occurredAt",
+      "participant",
+      "summary",
+      "requestId"
+    ],
+    "details": "participant는 resident(본인) 또는 guardian(보호자).",
+    "permission": "consultation.write"
   }
 ]
