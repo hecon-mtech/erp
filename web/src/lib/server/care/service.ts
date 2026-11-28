@@ -43,6 +43,8 @@ export function validateDischarge(admissionId: number, dischargedAt: unknown) {
   if (db().prepare(`SELECT 1 FROM meal_record m JOIN care_plan_item i ON i.id=m.item_id
     JOIN care_plan_version p ON p.id=i.plan_id WHERE p.admission_id=? AND m.occurred_at>=? LIMIT 1`).get(admissionId, at))
     conflict('퇴소 시각 이후에 식사 기록이 있습니다.');
+  if (db().prepare('SELECT 1 FROM outing WHERE admission_id=? AND (returned_at IS NULL OR returned_at>?) LIMIT 1').get(admissionId, at))
+    conflict('외출·외박의 복귀 기록과 퇴소 시각을 확인해 주세요.');
   return at;
 }
 

@@ -1,0 +1,104 @@
+import {error,fail,redirect} from '@sveltejs/kit';
+import {randomUUID} from 'node:crypto';
+import type {Actions, PageServerLoad} from './$types';
+import catalog from '#lib/pc/menu.json';
+import {categoryLabels,screens,statusLabels} from '#lib/pc/reports.ts';
+import {authenticatedStaff} from '#lib/server/staff-session.ts';
+
+type Report={columns:string[];rows:string[][]};
+type Resident={residentId:number;name:string;birthDate:string;status:string;grade:string|null;roomName:string|null};
+type Entry={status:string;date:string|null};
+export const load:PageServerLoad=async({cookies,params,url,fetch,setHeaders})=>{
+  if(!authenticatedStaff(cookies))redirect(303,'/');
+  setHeaders({'cache-control':'no-store'});
+  const code=params.menu??'1-1';
+  const menu=catalog.flatMap(section=>section.menus).find(item=>item.code===code);
+  if(!menu)error(404,'등록되지 않은 메뉴입니다.');
+  const screen=screens[code];
+  const today=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+  const date=url.searchParams.get('date')??today;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)error(400,'조회 날짜를 확인해 주세요.');
+  const name=(url.searchParams.get('name')??'').trim();
+  const serving=url.searchParams.get('meal')??'lunch';
+  const match=(value:string)=>!name||value.replace(/\s/g,'').includes(name.replace(/\s/g,''));
+  async function read(path:string,options?:RequestInit){
+    const response=await fetch(path,options);
+    const data=await response.json();
+    if(!response.ok)error(response.status,data.error?.message??'조회하지 못했습니다.');
+    return data;
+  }
+  let report:Report={columns:[],rows:[]};
+  if(screen==='roster'||screen==='census'){
+    const at=date===today?new Date().toISOString().replace(/\.\d{3}Z$/,'Z'):date+'T23:59:59+09:00';
+    const data=await read('/api/residents?'+new URLSearchParams({at}));
+    const residents:Resident[]=data.residents.filter((r:Resident)=>match(r.name));
+    if(screen==='roster')report={columns:['수급자 번호','이름','생년월일','입소 상태','인정등급','생활실'],
+      rows:residents.map(r=>[String(r.residentId),r.name,r.birthDate,statusLabels[r.status],r.grade??'—',r.roomName??'—'])};
+    else report={columns:['상태','인원'],rows:['admitted','discharged','not_admitted'].map(status=>[statusLabels[status],String(residents.filter(r=>r.status===status).length)])};
+  }
+  if(screen==='assessments'||screen==='pressure'){
+    const data=await read('/api/assessment-status?'+new URLSearchParams({year:date.slice(0,4),half:Number(date.slice(5,7))<=6?'1':'2'}));
+    const categories=screen==='pressure'?['pressure_injury']:Object.keys(categoryLabels);
+    report={columns:['이름','입소 건',...categories.map(c=>categoryLabels[c])],
+      rows:data.rows.filter((r:{name:string})=>match(r.name)).map((r:{name:string;admissionId:number;items:Record<string,Entry>})=>[
+        r.name,String(r.admissionId),...categories.map(c=>[statusLabels[r.items[c].status]??r.items[c].status,r.items[c].date].filter(Boolean).join(' · '))])};
+  }
+  let stays:{id:number;label:string}[]=[];
+  let outside:{id:number;label:string}[]=[];
+  if(screen==='outing-entry'||screen==='outings'){
+    const records=await read('/api/outings?'+new URLSearchParams({date}));
+    type Outing={outingId:number;admissionId:number;name:string;kind:string;departedAt:number;returnedAt:number|null};
+    const rows:Outing[]=records.rows.filter((r:Outing)=>match(r.name));
+    const format=(time:number)=>new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'short',timeStyle:'short'}).format(time*1000);
+    report={columns:['번호','수급자','입소 건','구분','출발','복귀'],rows:rows.map(r=>[
+      String(r.outingId),r.name,String(r.admissionId),r.kind==='outing'?'외출':'외박',format(r.departedAt),r.returnedAt===null?'복귀 전':format(r.returnedAt)])};
+    if(screen==='outing-entry'){
+      const data=await read('/api/residents?'+new URLSearchParams({at:date+'T23:59:59+09:00'}));
+      stays=data.residents.filter((r:Resident)=>r.status==='admitted'&&match(r.name)).map(
+        (r:Resident&{admissionId:number})=>({id:r.admissionId,label:r.name+' · '+r.birthDate+' · 입소 '+r.admissionId}));
+      outside=rows.filter(r=>r.returnedAt===null).map(r=>({id:r.outingId,label:r.name+' · '+format(r.departedAt)}));
+    }
+  }
+  if(screen==='monthly'){
+    const data=await read('/api/admission-statistics?'+new URLSearchParams({year:date.slice(0,4)}));
+    report={columns:['월','입소 건수','퇴소 건수','월말 재원 인원'],rows:data.rows.map(
+      (r:{month:number;admissions:number;discharges:number;monthEndResidents:number})=>
+        [r.month+'월',String(r.admissions),String(r.discharges),String(r.monthEndResidents)])};
+  }
+  if(screen==='forms'){
+    const data=await read('/api/assessment-templates');
+    report={columns:['양식 번호','평가 양식','버전'],rows:data.map((r:{id:number;title:string;version:number})=>[String(r.id),r.title,String(r.version)])};
+  }
+  if(screen==='meal'&&name){
+    const data=await read('/api/meal-comparison?'+new URLSearchParams({name,date,meal:serving}));
+    if(data.people.length===1){
+      report={columns:['입소 건','구분','시각','식사 형태','도움'],rows:[]};
+      for(const stay of data.stays){
+        for(const p of stay.plans)report.rows.push([String(stay.admissionId),'유효 계획',p.scheduled_time,p.planned_diet??'—',p.assistance_level]);
+        for(const r of stay.records)report.rows.push([String(stay.admissionId),({provided:'제공',not_provided:'미제공',not_applicable:'대상 아님'} as Record<string,string>)[r.status],new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hour12:false}).format(r.occurredAt*1000),r.actualDiet??'—',r.actualHelp??'—']);
+      }
+    }else report={columns:['이름','생년월일','수급자 번호'],rows:data.people.map((p:{name:string;birthDate:string;id:number})=>[p.name,p.birthDate,String(p.id)])};
+  }
+  return {menu,screen,date,name,serving,report,stays,outside,requestId:randomUUID()};
+};
+
+export const actions:Actions={
+  outing:async({request,params,fetch,cookies,url})=>{
+    if(!authenticatedStaff(cookies))redirect(303,'/');
+    if(params.menu!=='1-5')error(404);
+    const form=await request.formData();
+    const isReturn=form.get('action')==='return';
+    const target=String(form.get('target')??'');
+    const time=String(form.get('time')??'');
+    if(!/^[1-9]\d*$/.test(target)||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(time))
+      return fail(400,{message:'대상과 일시를 확인해 주세요.'});
+    const at=time+':00+09:00';
+    const fields=isReturn?{returnedAt:at}:{departedAt:at,admissionId:Number(target),kind:form.get('kind')};
+    const response=await fetch(isReturn?'/api/outings/'+target+'/return':'/api/outings',{
+      method:'POST',headers:{'content-type':'application/json'},
+      body:JSON.stringify({...fields,requestId:form.get('requestId')})
+    });
+    if(!response.ok)return fail(response.status,{message:(await response.json()).error.message});
+    redirect(303,url.pathname+'?date='+time.slice(0,10));
+  }
+};

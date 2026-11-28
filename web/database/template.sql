@@ -121,4 +121,17 @@ CREATE TABLE IF NOT EXISTS meal_record (
     OR (status!='provided' AND reason IS NOT NULL AND actual_diet IS NULL AND actual_help IS NULL AND intake IS NULL AND performer IS NULL))
 ) STRICT;
 CREATE INDEX IF NOT EXISTS meal_item_time ON meal_record(item_id,occurred_at);
+CREATE TABLE IF NOT EXISTS outing (
+  id INTEGER PRIMARY KEY,
+  admission_id INTEGER NOT NULL REFERENCES admission(id),
+  kind TEXT NOT NULL CHECK(kind IN ('outing','overnight')),
+  departed_at INTEGER NOT NULL,
+  departed_by TEXT NOT NULL REFERENCES staff(google_sub),
+  returned_at INTEGER CHECK(returned_at >= departed_at),
+  returned_by TEXT REFERENCES staff(google_sub),
+  CHECK((returned_at IS NULL) = (returned_by IS NULL))
+) STRICT;
+CREATE UNIQUE INDEX IF NOT EXISTS outing_open ON outing(admission_id) WHERE returned_at IS NULL;
+CREATE INDEX IF NOT EXISTS outing_departure ON outing(admission_id,departed_at);
+INSERT OR IGNORE INTO role_permission VALUES ('admissions_clerk','outing.write'),('care_worker','outing.write');
 COMMIT;

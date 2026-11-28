@@ -32,6 +32,8 @@ class CatalogContract(FacilityServer):
         def at(time):
             return date+'T'+time+':00+09:00'
 
+        baseline = call('admissions.monthlyStatistics',year=2026)['rows']
+        self.assertEqual(list(range(1,13)),[r['month'] for r in baseline])
         resident = call('register', 'meal_staff', name='검수대상', birthDate='1940-04-02')['residentId']
         self.assertEqual(('검수대상','1940-04-02'), self.db.execute(
             'SELECT name,birth_date FROM resident WHERE id=?',(resident,)).fetchone())
@@ -83,6 +85,12 @@ class CatalogContract(FacilityServer):
         compared = call('meal.compare',groups=[group])['items']
         self.assertEqual([meal],[r['id'] for r in compared[0]['stays'][0]['records']])
 
+        outing = call('outing.depart','meal_staff',admissionId=stay,kind='outing',departedAt=at('13:00'))['outingId']
+        self.assertEqual('error',self.code('meal_staff','discharge',admissionId=stay,dischargedAt=at('18:00'),requestId='still-out')[1]['status'])
+        self.assertEqual('error',self.code('meal_staff','outing.return',outingId=outing,returnedAt=at('12:59'),requestId='early-return')[1]['status'])
+        call('outing.return','meal_staff',outingId=outing,returnedAt=at('14:00'))
+        self.assertIn(outing,[r['outingId'] for r in call('outing.list',date=date)['rows']])
+        self.assertEqual([],call('outing.list',date='2026-11-15')['rows'])
         call('discharge','meal_staff',admissionId=stay,dischargedAt=at('18:00'))
         self.assertEqual('admitted',call('residents.get',residentId=resident,at=at('17:59'))['status'])
         self.assertEqual('discharged',call('residents.get',residentId=resident,at=at('18:00'))['status'])
@@ -91,6 +99,9 @@ class CatalogContract(FacilityServer):
                              roomName='302호',requestId='move-at-discharge')[1]
         self.assertEqual('error',rejected['status'])
         second = call('admit','meal_staff',residentId=resident,admittedAt='2026-11-15T09:00:00+09:00')['admissionId']
+        stats = call('admissions.monthlyStatistics',year=2026)['rows']
+        for field, delta in [('admissions',2),('discharges',1),('monthEndResidents',1)]:
+            self.assertEqual(baseline[10][field]+delta,stats[10][field])
         self.assertNotEqual(stay,second)
         self.assertEqual(second,call('residents.get',residentId=resident,at='2026-11-15T09:00:00+09:00')['admissionId'])
         self.assertEqual([],self.db.execute('PRAGMA foreign_key_check').fetchall())

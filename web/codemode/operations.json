@@ -567,5 +567,75 @@
         }
       ]
     }
+  },
+  {
+    "operation": "admissions.monthlyStatistics",
+    "description": "연도별 월간 입소 건수, 퇴소 건수와 월말 재원 인원",
+    "requirement": "CF01 · 1-10",
+    "method": "GET",
+    "path": "/api/admission-statistics",
+    "fields": {
+      "year": "integer"
+    },
+    "required": [
+      "year"
+    ],
+    "details": "시설 현지 시각 기준. 재입소는 별도 입소 건으로 집계합니다.",
+    "permission": "care.read"
+  },
+  {
+    "operation": "outing.depart",
+    "description": "입소자의 외출·외박 출발 기록",
+    "requirement": "CF01 · 1-5",
+    "method": "POST",
+    "path": "/api/outings",
+    "fields": {
+      "admissionId": "integer",
+      "kind": "string",
+      "departedAt": "string",
+      "requestId": "string"
+    },
+    "required": [
+      "admissionId",
+      "kind",
+      "departedAt",
+      "requestId"
+    ],
+    "details": "kind는 outing(외출) 또는 overnight(외박). 시각에는 시간대를 포함합니다.",
+    "permission": "outing.write"
+  },
+  {
+    "operation": "outing.return",
+    "description": "외출·외박 복귀 시각 기록",
+    "requirement": "CF01 · 1-5",
+    "method": "POST",
+    "path": "/api/outings/{outingId}/return",
+    "fields": {
+      "outingId": "integer",
+      "returnedAt": "string",
+      "requestId": "string"
+    },
+    "required": [
+      "outingId",
+      "returnedAt",
+      "requestId"
+    ],
+    "details": "kind는 outing(외출) 또는 overnight(외박). 시각에는 시간대를 포함합니다.",
+    "permission": "outing.write"
+  },
+  {
+    "operation": "outing.list",
+    "description": "해당 날짜와 겹치는 외출·외박 내역 조회",
+    "requirement": "CF01 · 1-9",
+    "method": "GET",
+    "path": "/api/outings",
+    "fields": {
+      "date": "string"
+    },
+    "required": [
+      "date"
+    ],
+    "details": "kind는 outing(외출) 또는 overnight(외박). 시각에는 시간대를 포함합니다.",
+    "permission": "care.read"
   }
 ]

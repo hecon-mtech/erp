@@ -8,7 +8,7 @@
 <svelte:head><title>MTech · 시설 업무</title><meta name="theme-color" content="#0d0c18"/></svelte:head>
 <div class="shell" class:auth={!data.email}>
   <header><div class="wordmark"><Orbit mini/> MTech</div>
-    {#if data.email}<div class="account"><span>{data.email}</span><form method="POST" action="?/logout"><Button class="quiet" type="submit">로그아웃</Button></form></div>{/if}
+    {#if data.email}<div class="account"><Button class="quiet" href="/pc/1-1">PC 업무</Button><span>{data.email}</span><form method="POST" action="?/logout"><Button class="quiet" type="submit">로그아웃</Button></form></div>{/if}
   </header>
   {#if data.email}
     <main class="work">{#key data.email}<MealChat />{/key}</main>

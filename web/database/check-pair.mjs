@@ -7,7 +7,7 @@ const path = name => fileURLToPath(new URL(name, import.meta.url));
 // Only these sample business records may differ. New tables must match by default.
 const exampleRecords = new Set([
   'staff', 'staff_role', 'resident', 'admission', 'recognition', 'room_assignment',
-  'assessment', 'assessment_answer', 'care_plan_version', 'care_plan_item', 'care_plan_evidence', 'care_plan_meal', 'meal_record'
+  'assessment', 'assessment_answer', 'care_plan_version', 'care_plan_item', 'care_plan_evidence', 'care_plan_meal', 'meal_record', 'outing'
 ]);
 const reference = new DatabaseSync(':memory:');
 const schema = "SELECT type, name, tbl_name, sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name";
