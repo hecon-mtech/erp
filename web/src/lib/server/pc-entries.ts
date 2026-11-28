@@ -37,7 +37,7 @@ export async function savePcEntry({request, cookies, params, fetch, url}: Reques
         fields.actualHelp=value('actualHelp');
         fields.intake=value('intake');
       }else fields.reason=value('reason');
-      for(const key of ['observation','actionTaken']) if(value(key)) fields[key]=value(key);
+      for(const key of ['observation','actionTaken','performer','proxyReason']) if(value(key)) fields[key]=value(key);
       for(const key of ['name','date','meal']) query.set(key,value(key));
       break;
     }

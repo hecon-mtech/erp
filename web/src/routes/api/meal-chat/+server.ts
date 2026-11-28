@@ -6,6 +6,8 @@ import {conversation,type RequestArgs} from '#lib/server/workflow-session.ts';
 import {sessionStaff} from '#lib/server/db.ts';
 import {randomUUID} from 'node:crypto';
 import {catalogTools,type Command} from '#lib/server/chat-catalog.ts';
+import {permittedOperation,permittedMenus,allowedWorkspaceMenu,workspaceReview,workspaceTable} from '#lib/server/workspace-chat.ts';
+import {permissionSet} from '#lib/server/pc/access.ts';
 import {requirePermission} from '#lib/server/care/permissions.ts';
 import {authenticatedStaff,testCookie} from '#lib/server/staff-session.ts';
 
@@ -28,7 +30,17 @@ export const POST:RequestHandler=async event=>{
     const session=sessionStaff(normalSession)?normalSession:event.cookies.get(testCookie);
     if(!session)throw new CareError(401,'login_required','직원 로그인이 필요합니다.');
     const chat=conversation(session,input?.continuation);
+    const staff=authenticatedStaff(event.cookies)!;
+    const grants=permissionSet(staff.id);
+    const menus=permittedMenus(grants);
     const prior=chat.state?.workflow;
+    const previousOp=catalogTools.find(c=>c.operation===prior?.operation);
+    if(prior && ((previousOp && !permittedOperation(previousOp,grants)) ||
+      (['residents.list','meal.compare'].includes(prior.operation) && !grants.has('care.read')) ||
+      (prior.operation.startsWith('workspace.') && prior.fields.menu && !allowedWorkspaceMenu(menus,prior.operation,prior.fields.menu)))){
+      chat.discard();
+      throw new CareError(403,'permission_denied','이전 업무의 권한이 변경되었습니다.');
+    }
     activeOperation=prior?.operation??null;
     let interpretedFields:Record<string,unknown>=prior?.fields??{};
     function state(operation:string,fields:Record<string,unknown>,phase:Workflow['phase'],missing:string[]=[],refs=prior?.refs??[]):Workflow{
@@ -75,7 +87,7 @@ export const POST:RequestHandler=async event=>{
       const h=input?.history;
       if(!Array.isArray(h)||!h.length||h.length>16||h.at(-1)?.role!=='user'||!h.every(t=>t&&['user','assistant'].includes(t.role)&&typeof t.content==='string'&&t.content.trim()&&t.content.length<=2000))
         throw new CareError(400,'invalid_history','메시지를 확인해 주세요.');
-      const turn=await interpretWorkflow(h.map((t:Turn)=>({role:t.role,content:t.content})),fetch,prior);
+      const turn=await interpretWorkflow(h.map((t:Turn)=>({role:t.role,content:t.content})),fetch,prior,grants,menus);
       usedTools.push(turn.toolName??({cancel:'cancel_task',catalog:'catalog',ask:'ask_staff',residents:'list_residents',lookup:'compare_meal'})[turn.kind]);
       if(prior?.phase==='review'||turn.kind==='cancel')chat.discard();
       if(turn.kind==='cancel')return reply({operation:prior?.operation??null,status:'success',message:'진행 중인 업무를 취소했습니다.',requiredFields:[],result:null,error:null});
@@ -87,10 +99,10 @@ export const POST:RequestHandler=async event=>{
       if(turn.kind==='catalog'){
         const op=catalogTools.find(o=>o.operation===turn.command.operation)!;
         activeOperation=op.operation;
-        requirePermission(authenticatedStaff(event.cookies)!.id,op.permission);
+        requirePermission(staff.id,op.permission);
         command=turn.command;
         if(Object.hasOwn(op.fields,'requestId'))command.arguments.requestId=randomUUID();
-        const review=op.operation==='discharge'?reviewDischarge(command.arguments,h.at(-1).content,prior?.operation==='discharge'?prior.fields:{}):undefined;
+        const review=op.operation==='discharge'?reviewDischarge(command.arguments,h.at(-1).content,prior?.operation==='discharge'?prior.fields:{}):workspaceReview(command,menus);
         const missing=review?.missing??op.required.filter(key=>command!.arguments[key]==null);
         const phase=op.operation==='register'||!missing.length?'review':'collecting';
         const continuation=chat.save({command,workflow:state(op.operation,command.arguments,phase,missing)});
@@ -127,10 +139,15 @@ export const POST:RequestHandler=async event=>{
     if(command){
       if(answer.status==='needs_input')return reply({...answer,result:{continuation:chat.save({command,workflow:state(operation,command.arguments,'collecting',answer.requiredFields)})}});
       if(answer.status!=='success')return reply(answer,response.status);
-      const message=operation==='register'?`${command.arguments.name} 수급자를 등록했습니다. 수급자 번호는 ${answer.result.residentId}입니다.`:answer.message;
+      const menu=menus.find(m=>m.code===command.arguments.menu);
+      const message=operation==='workspace.list' && menu?menu.title+' · '+answer.result.rows.length+'건':
+        operation==='workspace.schema'?'사용 가능한 PC 메뉴 · '+answer.result.menus.length+'개':
+        operation==='workspace.record' && menu?menu.title+'에 저장했습니다. 원기록 번호 '+answer.result.id:
+        operation==='register'?`${command.arguments.name} 수급자를 등록했습니다. 수급자 번호는 ${answer.result.residentId}입니다.`:answer.message;
       const refs=resultReferences(operation,answer.result,command.arguments);
       const continuation=chat.save({workflow:state(operation,command.arguments,'complete',[],refs)});
-      return reply({...answer,message,result:{data:answer.result,continuation}});
+      const table=workspaceTable(operation,answer.result);
+      return reply({...answer,message,result:table?{data:answer.result,table,continuation}:{data:answer.result,continuation}});
     }
     if(answer.status!=='success'&&!answer.result?.unresolved)return reply(answer,response.status);
     if(listResidents){

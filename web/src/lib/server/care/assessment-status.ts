@@ -32,6 +32,15 @@ export function assessmentStatus(params: URLSearchParams) {
       UNION ALL
       SELECT p.admission_id,p.id,p.effective_from,p.status,'plan'
       FROM care_plan_version p JOIN stays s ON s.admissionId=p.admission_id WHERE p.effective_from BETWEEN $start AND $end
+      UNION ALL
+      SELECT f.admission_id, f.id,e.occurred_on, e.stage,'explanation'
+      FROM admission_file f JOIN stays s ON s.admissionId=f.admission_id
+      JOIN admission_file_event e ON e.file_id=f.id
+      WHERE f.kind='plan_explanation' AND e.occurred_on BETWEEN $start AND $end
+        AND NOT EXISTS(SELECT 1 FROM admission_file_event later WHERE later.file_id=f.id
+          AND later.occurred_on <= $end AND later.revision>e.revision)
+        AND NOT EXISTS(SELECT 1 FROM admission_file replacement JOIN admission_file_event first
+          ON first.file_id=replacement.id AND first.revision=1 WHERE replacement.predecessor_id=f.id AND first.occurred_on <= $end)
     ), ranked AS (
       SELECT *, row_number() OVER(PARTITION BY admission_id,category ORDER BY date DESC,id DESC) AS rank FROM entries
     )
@@ -50,8 +59,9 @@ export function assessmentStatus(params: URLSearchParams) {
     }
     if (record.category) {
       const category = String(record.category);
-      const path = category === 'plan' ? 'care-plans' : 'assessments';
-      row.items[category] = {status:String(record.status), date:String(record.date), source:`/api/${path}/${record.id}`};
+      const source = category==='explanation' ? '/pc/1-1/files?residentId='+row.residentId+'&fileId='+record.id
+        : category==='plan'?'/api/care-plans/'+record.id:'/api/assessments/'+record.id;
+      row.items[category] = {status:String(record.status), date:String(record.date), source};
     }
   }
   return {year:Number(year),half:Number(half),start,end,rows:[...rows.values()]};

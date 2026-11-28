@@ -3,6 +3,7 @@ import { parseEnv } from 'node:util';
 import { CareError, text } from './care/input.ts';
 
 import operations from '../../../codemode/operations.json';
+import {permittedOperation,allowedWorkspaceMenu,fieldToolSchema,type MenuAccess} from './workspace-chat.ts';
 import {catalogCommand,modelCatalog} from './chat-catalog.ts';
 import {mergeIntent,type Workflow,type IntentChange} from './workflow-intent.ts';
 export type Turn={role:'user'|'assistant';content:string};
@@ -36,22 +37,42 @@ function scopeOption(previous?:Workflow){
   const rules=operations.find(op=>op.operation===previous.operation)?.chat?.allScopes;
   return rules?.find(rule=>rule.field===previous.missing[0]);
 }
-function workflowTools(previous?:Workflow){
-  const tools=adapters.map(t=>{
+export function workflowTools(previous:Workflow|undefined,grants:Set<string>,menus:MenuAccess){
+  const permitted=adapters.filter(t=>{
+    if(['cancel_task','ask_staff'].includes(t.name))return true;
+    if(['list_residents','compare_meal'].includes(t.name))return grants.has('care.read');
+    const op=operations.find(op=>'care_'+op.operation.replaceAll('.','_')===t.name);
+    if(!op || !permittedOperation(op,grants))return false;
+    if(op.operation.startsWith('workspace.'))return menus.some(m=>!!allowedWorkspaceMenu(menus,op.operation,m.code));
+    return true;
+  });
+  const descriptions:Record<string,string>={
+    care_workspace_schema:'직원이 사용 가능한 업무 메뉴, 권한 또는 어떤 양식·문항이 있는지 물을 때 목록을 표시합니다.',
+    care_workspace_record:'PC 업무의 새 원기록 작성·등록·저장 요청. 메뉴 번호와 직원이 준 정보만 제출합니다. 문항 조회와 필수값 재질문은 서버가 자동으로 처리합니다.',
+    care_workspace_list:'PC 업무에 이미 저장된 기록, 기간별 내역, 집계 또는 출력 내용 조회.',
+    care_workspace_correct:'기존 원기록 내용을 사유와 함께 정정.',
+    care_workspace_corrections:'기존 원기록의 정정 이력 조회.'
+  };
+  const tools=permitted.map(t=>{
     const properties:Record<string,object>={...t.parameters.properties};
+    if(t.name.startsWith('care_workspace_') && properties.menu){
+      const op='workspace.'+t.name.slice('care_workspace_'.length);
+      const choices=menus.filter(m=>allowedWorkspaceMenu(menus,op,m.code));
+      properties.menu={type:'string',enum:choices.map(m=>m.code),description:'업무 메뉴 번호'};
+    }
     for(const field of Object.keys(properties)){
       const choices=(previous?.refs??[]).flatMap((ref,index)=>ref.keys[field]!=null?['@'+(index+1)]:[]);
       if(choices.length)properties[field]={anyOf:[properties[field],{type:'string',enum:choices}],description:'이전 결과를 참조하면 @순번을 사용'};
     }
-    return {...t,strict:false,parameters:{...t.parameters,required:[],properties:{...properties,
+    return {...t,description:descriptions[t.name]??t.description,strict:false,parameters:{...t.parameters,required:[],properties:{...properties,
       change:{type:'object',additionalProperties:false,properties:{mode:{type:'string',enum:['new','continue']},dateEvidence:{type:'object',additionalProperties:{type:'string'},description:'날짜·시각 인자별로 마지막 직원 발화에서 날짜를 정한 원문만 인용. 예: {admittedAt:오늘 오전 9시}. 언급이 없으면 해당 날짜 생략.'},clear:{type:'array',items:{type:'string'}}}}
     }}};
   });
   const scope=scopeOption(previous);
-  return scope?[...tools,tool('select_entire_scope','직전 질문의 전체 범위를 선택하는 후속 답변. 이전 업무와 다른 조건을 유지합니다.',{})]:tools;
+  return scope && grants.has('care.read')?[...tools,tool('select_entire_scope','직전 질문의 전체 범위를 선택하는 후속 답변. 이전 업무와 다른 조건을 유지합니다.',{})]:tools;
 }
 
-export async function interpretWorkflow(history:Turn[], send:typeof fetch=fetch, previous?:Workflow) {
+export async function interpretWorkflow(history:Turn[], send:typeof fetch, previous:Workflow|undefined,grants:Set<string>,menus:MenuAccess) {
   const env={...process.env};
   // In local development read the server-side file per turn to support key rotation.
   if(import.meta.env?.DEV) {
@@ -75,20 +96,52 @@ export async function interpretWorkflow(history:Turn[], send:typeof fetch=fetch,
 - 대상별로 다른 날짜나 끼니는 각각 독립 group, 공통 조건은 한 group. 변경 요청은 이전 조건에 반영해 전체 조건을 반환하세요.
 - 명단 요청만 list_residents. 식사 요청은 제공된 이름을 그대로 compare_meal에 전달하고 누락된 이름/끼니는 빈 배열, 날짜는 unspecified로 전달합니다. 이름 존재 여부와 동명이인은 시설 DB가 확인합니다.
 - 월·일만 지정하면 올해, 상대 날짜는 시설 날짜 기준입니다.
+PC 업무의 기록 작성은 care_workspace_record, 조회·집계·출력은 care_workspace_list, 가능한 메뉴나 문항 목록 요청은 care_workspace_schema입니다. 요청과 일치하는 메뉴를 선택하고 필수 항목이 부족해도 작성 도구를 선택하세요. 메뉴 목록이 이미 제공되어 있고 서버가 해당 메뉴 스키마를 자동 조회하므로 개별 업무 수행 전 목록 조회 단계를 선택할 필요가 없습니다. 수급자·직원 이름은 subjectName으로 전달하세요. 날짜 하루 조회는 from과 to가 같습니다.
+이전 PC 메뉴를 이어서 조회하거나 작성하면 change.mode=continue. 새 작업은 mode=new입니다. 아래는 로그인 직원이 접근할 수 있는 PC 메뉴입니다.
+${menus.map(m=>m.code+' '+m.title+(m.writable?' (작성·조회)':' (조회)')).join(' / ')}
 ask_staff는 자연스러운 한국어 질문 한 문장과 빠진 필드를 반환합니다. 조회 전 기록이나 수치를 지어내지 마세요.`;
-  const response=await send('https://api.openai.com/v1/responses',{
-    method:'POST',headers:{Authorization:'Bearer '+env.OPENAI_API_KEY,'Content-Type':'application/json'},
-    body:JSON.stringify({model:env.OPENAI_TEXT_MODEL||'gpt-4.1-mini',store:false,instructions,input:[...(previous?[{role:'user',content:'이전 조회 조건(JSON): '+JSON.stringify({...previous,refs:previous.refs.map((r,i)=>({position:i+1,fields:Object.keys(r.keys)}))})}]:[]),...history],tools:workflowTools(previous),tool_choice:'required',parallel_tool_calls:false,max_output_tokens:2400}),
-    signal:AbortSignal.timeout(30000)
-  });
-  if(!response.ok){
-    const msg=response.status===401?'서버의 OpenAI API 키를 확인해 주세요.':response.status===429?'OpenAI 사용 한도 또는 호출 빈도를 확인해 주세요.':'OpenAI 모델 호출에 실패했습니다.';
-    throw new CareError(503,'model_unavailable',msg);
+  const input=[...(previous?[{role:'user',content:'이전 조회 조건(JSON): '+JSON.stringify({...previous,refs:previous.refs.map((r,i)=>({position:i+1,fields:Object.keys(r.keys)}))})}]:[]),...history];
+  const tools=workflowTools(previous,grants,menus);
+  async function modelCall(toolList:unknown[],prompt:string){
+    const response=await send('https://api.openai.com/v1/responses',{
+      method:'POST',headers:{Authorization:'Bearer '+env.OPENAI_API_KEY,'Content-Type':'application/json'},
+      body:JSON.stringify({model:env.OPENAI_TEXT_MODEL||'gpt-4.1-mini',store:false,instructions:prompt,input,tools:toolList,
+        tool_choice:'required',parallel_tool_calls:false,max_output_tokens:2400}),signal:AbortSignal.timeout(30000)
+    });
+    if(!response.ok){
+      const msg=response.status===401?'서버의 OpenAI API 키를 확인해 주세요.':response.status===429?'OpenAI 사용 한도 또는 호출 빈도를 확인해 주세요.':'OpenAI 모델 호출에 실패했습니다.';
+      throw new CareError(503,'model_unavailable',msg);
+    }
+    const data=await response.json();
+    const call=data.output?.find((o:{type:string})=>o.type==='function_call');
+    if(!call)throw new CareError(502,'model_response','모델이 업무를 선택하지 못했습니다. 다시 질문해 주세요.');
+    return {name:String(call.name),args:JSON.parse(call.arguments)};
   }
-  const data=await response.json();
-  const call=data.output?.find((o:{type:string})=>o.type==='function_call');
-  if(!call)throw new CareError(502,'model_response','모델이 업무를 선택하지 못했습니다. 다시 질문해 주세요.');
-  let raw=JSON.parse(call.arguments);
+  const call=await modelCall(tools,instructions);
+  if(!tools.some(t=>t.name===call.name))throw new CareError(403,'permission_denied','요청한 업무 도구를 사용할 수 없습니다.');
+  let raw=call.args;
+  if(call.name==='care_workspace_record'||call.name==='care_workspace_correct'){
+    const op=call.name==='care_workspace_record'?'workspace.record':'workspace.correct';
+    const menuToken=raw.menu??previous?.fields.menu;
+    const reference=typeof menuToken==='string' && /^@[1-9]\d*$/.test(menuToken)?previous?.refs[Number(menuToken.slice(1))-1]?.keys.menu:undefined;
+    const menu=allowedWorkspaceMenu(menus,op,reference??menuToken);
+    if(menu){
+      raw.menu=menu.code;
+      // Select the business first, then extract only fields from its actual schema.
+      const extraction=tool('extract_menu_fields','직원이 말한 문항 값과 그 값을 뒷받침하는 마지막 직원 발화의 원문 반환',{
+        values:{type:'object',properties:fieldToolSchema(menu),additionalProperties:false},
+        evidence:{type:'object',properties:Object.fromEntries((menu.fields??[]).map(f=>[f.key,{type:'string'}])),additionalProperties:false}
+      });
+      const result=await modelCall([{...extraction,strict:false}],instructions+
+        '\n확정된 업무는 '+menu.title+'입니다. 마지막 직원 발화에서 직접 제공한 값만 추출하세요. 모르는 값, 관행상 기본값, 직전에 되물은 선택지 중 직원이 고르지 않은 값은 모두 생략하세요. 각 문항의 evidence에는 마지막 직원 발화 중 값을 담은 원문을 정확히 인용하세요. 과거 값은 서버가 병합합니다.');
+      if(result.name!=='extract_menu_fields')throw new CareError(502,'model_response','업무 입력값을 확인할 수 없습니다.');
+      const last=history.at(-1)!.content;
+      raw.values=Object.fromEntries(Object.entries(result.args.values??{}).filter(([k])=>{
+        const quote=result.args.evidence?.[k];
+        return menu.fields?.some(f=>f.key===k) && typeof quote==='string' && quote.trim() && last.includes(quote);
+      }));
+    }
+  }
   if(call.name==='select_entire_scope'){
     const scope=scopeOption(previous);
     if(!scope||!previous)throw new CareError(400,'invalid_scope','조회 범위를 확인해 주세요.');

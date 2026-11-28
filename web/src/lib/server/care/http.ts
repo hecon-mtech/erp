@@ -1,6 +1,9 @@
+import {mealWriteAccess} from './meal-actual.ts';
 import { json, type RequestEvent, type RequestHandler } from '@sveltejs/kit';
 import { db } from '../db.ts';
 import { createHash } from 'node:crypto';
+import {administrativeWriteAccess} from '../pc/admin-access.ts';
+import {requirePermission} from './permissions.ts';
 import { authorize } from './access.ts';
 import { authorizeAssessment } from './planning.ts';
 import { CareError, instant, invalid } from './input.ts';
@@ -55,6 +58,12 @@ export function command(
     try {
       const access = authorize(event);
       const actor = access.staff.id;
+      mealWriteAccess(access.operation,fields,actor);
+      if(access.operation==='workspace.record') administrativeWriteAccess(event.params.menu,fields.values,actor);
+      if(access.operation==='workspace.record' && fields.performer!=null && fields.performer!==actor)
+        requirePermission(actor,'care.proxy');
+      if(access.operation==='review.confirmDay' && fields.exceptionReason)
+        requirePermission(actor,'month_review.write');
       authorizeAssessment(access.operation, event.params.assessmentId, fields, actor);
       const operation = event.request.method + ' ' + event.url.pathname;
       const hash = createHash('sha256')

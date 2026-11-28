@@ -1,5 +1,6 @@
 import type { SQLInputValue } from 'node:sqlite';
 import { requirePermission } from './permissions.ts';
+import { applicableForm } from './form-install.ts';
 import { db } from '../db.ts';
 import { CareError, day, invalid, text } from './input.ts';
 
@@ -90,11 +91,13 @@ function withinAdmission(admissionId: number, date: string) {
     conflict('입소 이용기간 밖의 날짜입니다.');
 }
 export function templates() {
-  return all('SELECT * FROM assessment_template_version ORDER BY id');
+  return all('SELECT t.*,a.effective_on AS effectiveOn FROM assessment_template_version t LEFT JOIN form_approval a ON a.template_id=t.id ORDER BY t.id');
 }
 export function template(id: number) {
   return {
     ...one('SELECT * FROM assessment_template_version WHERE id=?', id),
+    category: db().prepare('SELECT category FROM basic_assessment_category WHERE template_id=?').get(id)?.category??null,
+    approval: db().prepare('SELECT predecessor_id AS previousTemplateId,approved_on AS approvedOn,effective_on AS effectiveOn,authority,source_ref AS sourceRef,installed_by AS installedBy FROM form_approval WHERE template_id=?').get(id)??null,
     items: all('SELECT * FROM assessment_template_item WHERE template_id=? ORDER BY item_code', id)
   };
 }
@@ -121,14 +124,25 @@ export function assessment(id: number) {
     base.template_id,
     id
   );
-  return { ...base, answers, missing };
+  const amendment=db().prepare('SELECT prior_id AS priorId,reason FROM assessment_amendment WHERE assessment_id=?').get(id);
+  const history=all('SELECT item_code,revision,prior_value,prior_score,value,score,reason,actor,recorded_at FROM assessment_answer_revision WHERE assessment_id=? ORDER BY revision,item_code',id);
+  return { ...base, answers, missing,amendment:amendment??null,history };
 }
 export function createAssessment(admissionId: number, f: Fields, actor: string) {
   const form = positive(f.templateVersionId, 'templateVersionId');
   const date = day(f.assessedOn, 'assessedOn');
-  one('SELECT id FROM admission WHERE id=?', admissionId);
+  withinAdmission(admissionId,date);
   one('SELECT id FROM assessment_template_version WHERE id=?', form);
+  applicableForm(form,date);
   canAssess(actor, form);
+  const prior=f.priorAssessmentId==null?null:positive(f.priorAssessmentId,'이전 평가 번호');
+  if(prior!==null){
+    const previous=one('SELECT * FROM assessment WHERE id=?',prior);
+    if(previous.status!=='complete'||previous.template_id!==form||previous.admission_id!==admissionId||previous.assessed_on!==date)
+      conflict('같은 입소 건·양식·평가일의 완료 평가를 선택해 주세요.');
+    if(db().prepare('SELECT 1 FROM assessment_amendment WHERE prior_id=?').get(prior))conflict('이미 정정 차수가 있습니다.');
+    text(f.changeReason,'정정 사유');
+  }
   const result = run(
     "INSERT INTO assessment(admission_id,template_id,assessed_on,status,author_id) VALUES (?,?,?,'draft',?)",
     admissionId,
@@ -136,6 +150,7 @@ export function createAssessment(admissionId: number, f: Fields, actor: string) 
     date,
     actor
   );
+  if(prior!==null)run('INSERT INTO assessment_amendment(assessment_id,prior_id,reason,actor) VALUES (?,?,?,?)',result.lastInsertRowid,prior,String(f.changeReason),actor);
   return { assessmentId: Number(result.lastInsertRowid), revision: 1 };
 }
 export function saveAssessment(id: number, f: Fields, actor: string, complete: boolean) {
@@ -168,6 +183,12 @@ export function saveAssessment(id: number, f: Fields, actor: string, complete: b
         invalid('value');
       if (v.rawScore != null && (typeof v.rawScore !== 'number' || !Number.isFinite(v.rawScore)))
         invalid('rawScore');
+      const prior=db().prepare('SELECT value_json,raw_score FROM assessment_answer WHERE assessment_id=? AND item_code=?').get(id,code);
+      const score=v.rawScore==null?null:Number(v.rawScore),value=JSON.stringify(v.value);
+      if(prior && (prior.value_json!==value||prior.raw_score!==score)){
+        run('INSERT INTO assessment_answer_revision(assessment_id,item_code,revision,prior_value,prior_score,value,score,reason,actor) VALUES (?,?,?,?,?,?,?,?,?)',
+          id,code,Number(a.revision)+1,prior.value_json,prior.raw_score,value,score,text(f.changeReason,'수정 사유'),actor);
+      }
       run(
         `INSERT INTO assessment_answer(assessment_id,template_id,item_code,value_json,raw_score,author_id) VALUES (?,?,?,?,?,?)
         ON CONFLICT(assessment_id,item_code) DO UPDATE SET value_json=excluded.value_json,raw_score=excluded.raw_score,author_id=excluded.author_id,recorded_at=unixepoch()`,
@@ -187,6 +208,7 @@ export function plan(id: number) {
   const base = one('SELECT * FROM care_plan_version WHERE id=?', id);
   return {
     ...base,
+    id,
     items: all('SELECT i.*,m.planned_diet FROM care_plan_item i LEFT JOIN care_plan_meal m ON m.item_id=i.id WHERE i.plan_id=? ORDER BY i.id', id),
     assessmentIds: all(
       'SELECT assessment_id FROM care_plan_evidence WHERE plan_id=? ORDER BY assessment_id',

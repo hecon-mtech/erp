@@ -54,6 +54,19 @@ class PcMenus(FacilityServer):
         self.assertEqual(200,status)
         self.assertIn(first[1]['consultationId'],[r['id'] for r in data['rows']])
 
+    def test_census_matches_source(self):
+        self.db.execute("INSERT OR IGNORE INTO staff_role VALUES ('meal_staff','admissions_clerk')")
+        resident=self.code('meal_staff','register',name='현원검수',birthDate='1940-01-02',requestId='census-register')[1]['result']['residentId']
+        stay=self.code('meal_staff','admit',residentId=resident,admittedAt='2026-11-10T09:00:00+09:00',requestId='census-admit')[1]['result']['admissionId']
+        self.code('meal_staff','discharge',admissionId=stay,dischargedAt='2026-11-12T09:00:00+09:00',requestId='census-discharge')
+        for day, label in [('2026-11-09','미입소'),('2026-11-10','입소'),('2026-11-12','퇴소')]:
+            html=self.page('/pc/1-8?'+parse.urlencode(dict(name='현원검수',date=day)))
+            rows=re.findall(r'<tr[^>]*>(.*?)</tr>',html.split('</table>')[0],re.S)
+            self.assertIn([label,'1'],[[re.sub(r'<[^>]+>','',cell).strip() for cell in re.findall(r'<td[^>]*>(.*?)</td>',r,re.S)] for r in rows])
+            at=day+'T23:59:59+09:00'
+            api=self.http('reader','/api/residents?'+parse.urlencode(dict(at=at)))[1]
+            self.assertEqual(api,self.code('reader','residents.list',at=at)[1]['result'])
+
     def test_pc(self):
         catalog = json.loads((WEB/'src/lib/pc/menu.json').read_text())
         items = [m for section in catalog for m in section['menus']]

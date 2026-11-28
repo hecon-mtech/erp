@@ -40,7 +40,7 @@ async function call(command, send) {
       !(t === 'array'
         ? Array.isArray(v)
         : t === 'integer'
-          ? Number.isSafeInteger(v) && v > 0
+          ? Number.isSafeInteger(v) && v >= (op.minimums?.[k] ?? 1)
           : typeof v === t)
     )
       return fail(name, 'invalid_type', k + ' 자료형은 ' + t + '입니다.');

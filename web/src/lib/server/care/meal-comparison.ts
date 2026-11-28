@@ -74,7 +74,7 @@ WITH RECURSIVE targets AS (
  SELECT DISTINCT t.id,t.meal,date(r.occurred_at,'unixepoch','+9 hours') day
  FROM targets t JOIN admission a ON a.resident_id=t.id JOIN care_plan_version p ON p.admission_id=a.id
  JOIN care_plan_item i ON i.plan_id=p.id AND i.service_code IN(t.meal,'meal.'||t.meal)
- JOIN meal_record r ON r.item_id=i.id WHERE t.dates->>'mode'='recorded'
+ JOIN effective_meal_record r ON r.item_id=i.id WHERE t.dates->>'mode'='recorded'
 ), slots AS (
  SELECT id,meal,day FROM ranges
  UNION SELECT t.id,t.meal,v.value FROM targets t,json_each(t.dates,'$.values') v WHERE t.dates->>'mode'='dates'
@@ -127,7 +127,7 @@ export function groupedComparison(args:Record<string,unknown>){
       SELECT t.value->>'id' id,t.value->'dates' dates,m.value meal FROM json_each(?) t,json_each(t.value,'$.meals') m
     ) SELECT DISTINCT a.resident_id AS residentId FROM targets t JOIN admission a ON a.resident_id=t.id
       JOIN care_plan_version p ON p.admission_id=a.id JOIN care_plan_item i ON i.plan_id=p.id AND i.service_code IN(t.meal,'meal.'||t.meal)
-      JOIN meal_record r ON r.item_id=i.id WHERE r.status='provided' AND r.intake IN ('less_than_half','half','half_or_more','full')
+      JOIN effective_meal_record r ON r.item_id=i.id WHERE r.status='provided' AND r.intake IN ('less_than_half','half','half_or_more','full')
       AND (t.dates->>'mode'='recorded' OR date(r.occurred_at,'unixepoch','+9 hours') IN (SELECT value FROM json_each(t.dates,'$.values'))
       OR date(r.occurred_at,'unixepoch','+9 hours') BETWEEN t.dates->>'from' AND t.dates->>'to')
       ORDER BY residentId LIMIT ? OFFSET ?`).all(JSON.stringify(targets),pageSize+1,(page-1)*pageSize);

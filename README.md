@@ -51,7 +51,7 @@ return call({
 
 직원 인증 후 `GET /api/assessment-status?year=2026&half=2`로 조회합니다. 선택 인자 residentId로 한 사람의 입소 이력만 볼 수 있습니다. Code Mode 함수는 assessment.halfYearStatus입니다.
 
-한국 시간 기준 반기에 이용기간이 걸치는 입소 건마다 한 행을 반환합니다. 낙상·욕창·인지·욕구사정·결과평가는 평가일, 계획은 적용 시작일로 반기를 정합니다. 같은 항목에 여러 원본이 있으면 가장 최근 날짜와 ID의 상태·날짜·상세 API 경로를 반환합니다. 원본이 없으면 not_recorded입니다. 설명 원본은 아직 저장 기능이 없어 미작성으로 표시하며 계획 확정으로 설명 완료를 추정하지 않습니다. 개별 평가 양식은 연습용 관찰 문항이며 시설 승인 배점은 미포함입니다.
+한국 시간 기준 반기에 이용기간이 걸치는 입소 건마다 한 행을 반환합니다. 낙상·욕창·인지·욕구사정·결과평가는 평가일, 계획은 적용 시작일로 반기를 정합니다. 같은 항목에 여러 원본이 있으면 가장 최근 날짜와 ID의 상태·날짜·상세 API 경로를 반환합니다. 원본이 없으면 not_recorded입니다. 설명 상태는 해당 계획에 연결한 보호자 설명 원본에서 확인합니다. 개별 평가 양식은 연습용 관찰 문항이며 시설 승인 배점은 미포함입니다.
 
 ## 직원 계정 권한 (BR-COM-01)
 
@@ -86,7 +86,7 @@ node database/staff-role.mjs revoke '<직원 ID>' viewer
 
 meal은 breakfast, lunch, dinner, snack 중 하나이며 계획 항목의 meal.lunch 또는 lunch 같은 서비스 코드와 대응합니다. 서버가 occurredAt 시각의 입소 건·유효 계획·항목을 검증합니다. 같은 끼니의 후보가 여러 개면 planItemId를 지정합니다. 제공함(provided)은 실제 식사 형태·도움·섭취량이 필수이며, 섭취 없음(none), 거부(refused), 관찰하지 못함(unknown)을 구분합니다. 미제공(not_provided)·대상 아님(not_applicable)은 사유를 기록합니다. 추가로 관찰·조치와 변경 사유를 입력할 수 있습니다. actualDiet와 plannedDiet는 각각 실제값과 계획값입니다. 기존 계획에 식사 형태가 없으면 계획값은 null입니다.
 
-같은 직원의 같은 requestId와 내용은 최초 결과를 반환합니다. 새 실제 제공은 새 요청 ID를 사용합니다. 미입력은 해당 원본이 없는 상태입니다. 조회 응답의 occurredAt과 recordedAt은 Unix 초 단위입니다. 이번 범위는 유효 계획에 있는 끼니의 직접 기록이며, 대리 입력·정정 이력·월간 출력은 후속 범위입니다.
+같은 직원의 같은 requestId와 내용은 최초 결과를 반환합니다. 새 실제 제공은 새 요청 ID를 사용합니다. 미입력은 해당 원본이 없는 상태입니다. 조회 응답의 occurredAt과 recordedAt은 Unix 초 단위입니다. 대리 입력은 실제 수행자와 사유를 기록합니다. meal.correct와 meal.corrections로 정정 전후 값과 사유를 확인할 수 있으며 월간 검토에서 저장 시점의 발행본을 확인합니다.
 
 ## 교수님 시연용 식사 비교 채팅
 
@@ -95,3 +95,11 @@ web에서 `npm run dev:demo`를 실행한 뒤 http://127.0.0.1:5174/ 에서 테�
 식사 채팅은 OpenAI Responses API로 직원 메시지와 최근 대화(최대 16개)를 해석합니다. web/.env에 OPENAI_API_KEY를 설정하고 OPENAI_TEXT_MODEL로 함수 호출 지원 모델을 선택합니다(기본 gpt-4.1-mini). 모델은 빠진 조건을 물어보거나 식사 비교를 요청합니다. 조회는 직원 세션의 Code Mode와 시설 DB에서 수행하며 원본 식사 행은 모델로 보내지 않습니다. 표와 제공 상태별 건수 그래프는 동일한 응답으로 Apache ECharts에서 그립니다. 화면 낭독기에서도 표의 텍스트 값을 읽을 수 있습니다.
 
 새 대화형 업무의 설계, 입력·응답 계약, 후보 확인, 검수 순서는 [대화형 업무 기능 개발 매뉴얼](docs/conversational-development.md)을 따릅니다.
+
+## PC 메뉴와 검수
+
+직원 로그인 후 **PC 업무**에서 원본 메뉴를 검색한다. 96개 메뉴에 공통으로 적용되는 입력 항목과 권한은 `GET /api/pc-workspaces`에서 확인한다. 기록·조회는 `/api/pc-workspaces/{menu}/records`를 사용하며 Code Mode 이름은 `workspace.schema`, `workspace.record`, `workspace.list`다. 수급자 등록, 입퇴소, 평가, 식사, 대시보드, 월간 기록 등은 전용 함수도 제공한다. 원기록 저장 위치와 메뉴별 검증 범위는 [기능 현황표](docs/implementation-status.md)에 있다.
+
+업무 영역별 역할은 `pc_nursing`, `pc_rehab`, `pc_billing` 등의 이름을 사용한다. 조회 역할은 해당 이름에 `_viewer`를 붙인다. 여러 영역의 원기록을 사용하는 보고서는 원기록에 필요한 조회 권한도 검사한다. 실제 직원은 필요한 역할을 시설 관리자가 부여한다. 개발용 테스트 계정은 PC 시연용 역할을 한 번 배정받는다.
+
+`web`에서 `npm run check`와 `npm run build` 후 `python3 test/catalog-contract.py`를 실행하면 등록 함수 전체를, `python3 test/workspaces.py`를 실행하면 공통 PC 메뉴 전체를 독립 예시 DB에서 검수한다.

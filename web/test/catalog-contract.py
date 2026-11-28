@@ -53,6 +53,22 @@ class CatalogContract(FacilityServer):
         self.assertEqual(403,self.http('reader','/api/consultations?date='+date)[0])
         self.assertEqual([],call('consultation.list','assessor',date='2026-11-15')['rows'])
 
+        self.db.execute("INSERT INTO staff_role VALUES ('meal_staff','pc_demo')")
+        menus=call('workspace.schema','meal_staff',search='체중')['menus']
+        self.assertIn('3-1-2',[m['code'] for m in menus])
+        weight=call('workspace.record','meal_staff',menu='3-1-2',date=date,subjectId=str(resident),
+                    values=dict(weight=55,time='10:00'))
+        self.assertIn(weight['id'],[r['id'] for r in call('workspace.list','meal_staff',menu='3-1-2',
+                      **{'from':date,'to':date})['rows']])
+        changes=call('workspace.corrections','meal_staff',menu='3-1-2',recordId=weight['id'])
+        correction=call('workspace.correct','meal_staff',menu='3-1-2',recordId=weight['id'],expectedRevision=changes['revision'],
+                        reason='측정 원본 대조',values=dict(weight=54,time='10:00'))
+        self.assertEqual(2,correction['revision'])
+        self.assertEqual(55,call('workspace.corrections','meal_staff',menu='3-1-2',recordId=weight['id'])['history'][0]['prior']['weight'])
+        installed=call('forms.install','meal_staff',toolCode='contract-fixture',title='검수 전용 양식',type='needs',
+                     expectedPreviousVersion=0,approvedOn=date,effectiveOn=date,authority='검수자',sourceRef='가상 양식 1',
+                     items=[dict(itemCode='item',domain='관찰',prompt='검수 내용',valueType='text',requiredRole='care_worker',required=True)])
+        self.assertTrue(installed)
         templates = call('forms.list')
         form_id = 1000005  # Shared fictional fall assessment.
         self.assertIn(form_id,[r['id'] for r in templates])
@@ -88,10 +104,39 @@ class CatalogContract(FacilityServer):
         actual = call('meal.list',admissionId=stay,date=date)['meals']
         self.assertEqual([(meal,plan,'일반식','다진식','half')],[
             tuple(r[k] for k in ('id','planVersionId','plannedDiet','actualDiet','intake')) for r in actual])
+        self.db.execute("INSERT OR IGNORE INTO staff_role VALUES ('manager','pc_demo')")
+        candidates = call('case.candidates','manager',**{'from':date,'to':date,'minimum':1,'residentId':resident})
+        self.assertTrue(any(g['rule']=='식사 형태 차이' for g in candidates['candidates']))
+        sample=dict(sourceKey='catalog-1',name='이전검수',birthDate='1940-01-02')
+        trial=call('migration.preview','manager',source='계약검수',rows=[sample])
+        batch=trial['batchId']
+        self.assertEqual(1,trial['totals']['create'])
+        self.assertEqual('preview',call('migration.get','manager',batchId=batch)['status'])
+        self.assertEqual('confirmed',call('migration.confirm','manager',batchId=batch)['status'])
+
+        dash=call('facility.dashboard','manager',date=date)
+        self.assertTrue(dash)
+        history=call('residents.history',residentId=resident)
+        self.assertTrue(history)
+        evidence=call('admissionFiles.create','meal_staff',residentId=resident,kind='external',occurredOn=date,
+                      evidence='시연 원본',metadata=dict(task='입소 보고',agency='검수 기관',due=date,method='방문'))
+        call('admissionFiles.advance','meal_staff',fileId=evidence['fileId'],expectedRevision=1,stage='submitted',
+             occurredOn=date,evidence='수동 제출 증빙')
+        self.assertTrue(call('admissionFiles.list','meal_staff',residentId=resident))
+        call('admission.schedule','meal_staff',residentId=resident,kind='discharge',scheduledOn='2026-12-10',action='create')
         group = dict(residents=[dict(residentId=resident)],dates=dict(mode='dates',values=[date]),meals=['lunch'])
         compared = call('meal.compare',groups=[group])['items']
         self.assertEqual([meal],[r['id'] for r in compared[0]['stays'][0]['records']])
 
+        call('meal.correct','meal_staff',mealId=meal,expectedRevision=1,
+             actual=dict(status='provided',actualDiet='다진식',actualHelp='부분 도움',intake='half',observation='추가 관찰',performer='meal_staff'),
+             reason='원본 관찰 추가',)
+        self.assertTrue(call('meal.corrections',mealId=meal))
+
+        options=call('meal.batchOptions',date=date,meal='lunch')['options']
+        selected=next(o for o in options if o['admissionId']==stay)
+        call('meal.recordBatch','meal_staff',date=date,meal='lunch',entries=[dict(admissionId=stay,
+             planItemId=selected['planItemId'],occurredAt=at('12:40'),status='not_provided',reason='추가 제공 거부')])
         outing = call('outing.depart','meal_staff',admissionId=stay,kind='outing',departedAt=at('13:00'))['outingId']
         self.assertEqual('error',self.code('meal_staff','discharge',admissionId=stay,dischargedAt=at('18:00'),requestId='still-out')[1]['status'])
         self.assertEqual('error',self.code('meal_staff','outing.return',outingId=outing,returnedAt=at('12:59'),requestId='early-return')[1]['status'])
@@ -105,6 +150,26 @@ class CatalogContract(FacilityServer):
         rejected = self.code('meal_staff','moveRoom',admissionId=stay,effectiveAt=at('18:00'),
                              roomName='302호',requestId='move-at-discharge')[1]
         self.assertEqual('error',rejected['status'])
+        today=call('review.day','meal_staff',residentId=resident,date=date)
+        note=call('review.noteDraft','meal_staff',residentId=resident,date=date)
+        self.assertEqual(today['fingerprint'],note['fingerprint'])
+        entry=call('review.confirmDay','meal_staff',residentId=resident,date=date,expectedVersion='0',
+                   fingerprint=today['fingerprint'],confirmed=True,note='검수 완료')
+        self.assertEqual(1,entry['version'])
+        month=call('review.month','manager',residentId=resident,month='2026-11')
+        self.assertEqual(['확인'],[d['status'] for d in month['days']])
+        report=call('review.closeMonth','manager',residentId=resident,month='2026-11',
+                    expectedVersion='0',fingerprint=month['fingerprint'])
+        self.db.execute("INSERT OR IGNORE INTO staff_role VALUES ('manager','pc_family')")
+        grant=call('workspace.record','manager',menu='10-6',date=date,subjectId=str(resident),
+                   values=dict(account='family-contract',relationship='가족',status='승인',scope='월간 제공일',basis='현장 승인'))['id']
+        shared=call('family.shareIssue','manager',residentId=resident,grantId=grant,reportId=report['reportId'],
+                    scope='days',expiresOn='2099-01-01',linkDigest='a'*64,proofDigest='b'*64)
+        call('family.shareRevoke','manager',shareId=shared['shareId'],reason='검수 종료')
+        archive=call('review.archive','manager',reportId=report['reportId'])
+        self.assertEqual('검수 완료',archive['snapshot']['days'][0]['note'])
+        call('review.delivery','manager',reportId=report['reportId'],recipient='보호자',date=date,evidence='수령 확인서 1')
+        self.assertEqual(1,len(call('review.archive','manager',reportId=report['reportId'])['deliveries']))
         second = call('admit','meal_staff',residentId=resident,admittedAt='2026-11-15T09:00:00+09:00')['admissionId']
         stats = call('admissions.monthlyStatistics',year=2026)['rows']
         for field, delta in [('admissions',2),('discharges',1),('monthEndResidents',1)]:

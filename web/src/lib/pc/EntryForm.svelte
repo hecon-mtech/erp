@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MealPerformer from './MealPerformer.svelte';
   import {Button} from '#lib/components/ui/button/index.js';
   import {Input} from '#lib/components/ui/input/index.js';
   import {intakeLabels} from './reports.ts';
@@ -6,7 +7,7 @@
   let {data}:{data:PageData}=$props();
   let status=$state('provided');
 </script>
-{#if data.screen==='roster' || data.screen==='consultations' || (data.screen==='meal' && data.plans.length)}
+{#if (data.screen==='roster' && data.permissions.canRegister) || (data.screen==='consultations' && data.permissions.canConsult) || (data.screen==='meal' && data.permissions.canRecordMeal && data.plans.length)}
   <form method="POST" action="?/save">
     <input type="hidden" name="requestId" value={data.requestId}/>
     {#if data.screen==='roster'}
@@ -27,6 +28,7 @@
       <label>기록 시각<Input name="time" type="time" required/></label>
       <label>제공 상태<select name="status" bind:value={status}><option value="provided">제공</option><option value="not_provided">미제공</option><option value="not_applicable">대상 아님</option></select></label>
       {#if status==='provided'}
+        {#if data.mealStaff}<MealPerformer staff={data.mealStaff}/>{/if}
         <label>실제 식사 형태<Input name="actualDiet" required/></label>
         <label>제공한 도움<Input name="actualHelp" required/></label>
         <label>섭취량<select name="intake" required><option value="">선택</option>{#each Object.entries(intakeLabels) as [key,label] (key)}<option value={key}>{label}</option>{/each}</select></label>

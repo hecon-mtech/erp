@@ -9,7 +9,7 @@
   const statusLabel={admitted:'입소 중',discharged:'퇴소',not_admitted:'미입소'};
   type Item={residentId:number;name:string;date:string|null;meal:string;stays:Stay[]};
   const meals:Record<string,string>={breakfast:'아침',lunch:'점심',dinner:'저녁',snack:'간식'};
-  type Message={role:'user'|'assistant';content:string;items?:Item[];view?:string;tools?:string[];data?:unknown;residents?:Resident[]};
+  type Message={role:'user'|'assistant';content:string;items?:Item[];view?:string;tools?:string[];data?:unknown;table?:{columns:string[];rows:(string|number)[][]};residents?:Resident[]};
   let input=$state(''), busy=$state(false), messages=$state<Message[]>([]);
   let choices=$state<Person[]>([]), continuation=$state<string|null>(null), hasNext=$state(false);
   type Action={action:'register';name:string;birthDate:string}|{action:'confirm'|'cancel'};
@@ -27,7 +27,7 @@
       const tools=(res.headers.get('x-mtech-tools')??'').split(',').map(name=>name.trim()).filter(Boolean);
       const reply=await res.json();
       if(!res.ok||reply.status==='error'){errorTools=tools;throw new Error(reply.error?.message??'응답을 받지 못했습니다.');}
-      messages.push({role:'user',content:value.trim()},{role:'assistant',content:reply.message,tools,data:reply.operation==='register'?undefined:reply.result?.data,residents:reply.result?.residents,items:reply.result?.items,view:reply.result?.view});
+      messages.push({role:'user',content:value.trim()},{role:'assistant',content:reply.message,tools,table:reply.result?.table,data:reply.operation==='register'||reply.result?.table?undefined:reply.result?.data,residents:reply.result?.residents,items:reply.result?.items,view:reply.result?.view});
       form=reply.result?.form??'';initialName=reply.result?.name??'';initialBirthDate=reply.result?.birthDate??'';
       choices=reply.result?.people??[];continuation=reply.result?.continuation??null;hasNext=Boolean(reply.result?.nextPage);input='';
     }catch(e){error=e instanceof Error?e.message:'연결을 확인해 주세요.';}
@@ -69,6 +69,11 @@
             <MealEvidence {stay} view={m.view}/>
           {/each}
         {/each}
+        {#if m.table}
+          <div class="records"><table><thead><tr>{#each m.table.columns as col (col)}<th>{col}</th>{/each}</tr></thead><tbody>
+            {#each m.table.rows as row,n (n)}<tr>{#each row as value,j (j)}<td>{value}</td>{/each}</tr>{:else}<tr><td colspan={m.table.columns.length}>해당 조건의 기록이 없습니다.</td></tr>{/each}
+          </tbody></table></div>
+        {/if}
         {#if m.data!=null}<details><summary>처리 결과</summary><pre>{JSON.stringify(m.data,null,2)}</pre></details>{/if}
         {#if m.tools?.length}<small class="tools">사용 도구 · {m.tools.join(' → ')}</small>{/if}
       </article>
@@ -93,6 +98,7 @@
   </div>
 </section>
 <style>
+  .records{overflow:auto}.records table{width:100%;border-collapse:collapse;font-size:1rem}.records th,.records td{padding:.6rem;text-align:left;vertical-align:top;border-bottom:1px solid #51455c;white-space:pre-line}
 pre{max-width:100%;overflow:auto;white-space:pre-wrap}.workspace{min-height:calc(100svh - 85px);display:flex;flex-direction:column;padding:20px 0 0}.title,.sender{display:flex;gap:10px;align-items:center}.title{justify-content:space-between}.title h1{font-size:18px;color:#e7e2f2;margin:0;font-weight:600}
 .intro{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;gap:25px;padding:32px clamp(22px,5vw,58px);min-height:190px;margin:20px 0;border-radius:28px;border:1px solid #ffffff2b;background:linear-gradient(115deg,#22203e 5%,#2e1951 75%,#191525)}
 .halo{position:absolute;z-index:-1;right:-8%;top:-155%;width:70%;aspect-ratio:1;border-radius:50%;background:radial-gradient(ellipse at 40% 38%,#21195b 33%,#6132c3 65%,#9a5cec 85%,#e4c2ff);box-shadow:inset -5px -6px 12px #cdb9ff,0 6px 40px #9953ee99}

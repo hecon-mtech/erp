@@ -4,6 +4,7 @@ import {CareError} from './care/input.ts';
 export type Command={operation:string;arguments:Record<string,unknown>};
 export const catalogTools=catalog.filter(op=>!['meal.compare','residents.list'].includes(op.operation));
 function chatFields(op:typeof catalogTools[number]){
+  if(op.operation==='workspace.record')return {...op.fields,subjectName:'string'};
   return op.operation==='discharge'?{...op.fields,residentId:'integer',name:'string'}:op.fields;
 }
 const toolName=(operation:string)=>'care_'+operation.replaceAll('.','_');

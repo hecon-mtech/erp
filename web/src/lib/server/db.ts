@@ -32,6 +32,11 @@ export function startSession(subject: string, email: string) {
       const add = store.prepare('INSERT INTO staff_role(staff_id,role) VALUES (?,?)');
       for (const role of ['care_worker', 'plan_manager', 'admissions_clerk']) add.run(subject, role);
     }
+    if (import.meta.env.DEV && subject === testStaffSubject) {
+      const first = store.prepare('INSERT OR IGNORE INTO local_demo_setup(staff_id) VALUES (?)').run(subject);
+      if (first.changes)
+        store.prepare('INSERT OR IGNORE INTO staff_role(staff_id,role) VALUES (?,?)').run(subject,'pc_demo');
+    }
     store
       .prepare('INSERT INTO session VALUES (?,?,?)')
       .run(digest(token), subject, Date.now() + 8 * 3600_000);

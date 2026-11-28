@@ -2,6 +2,8 @@
   import '#lib/styles/shadcn.css';
   import {Button} from '#lib/components/ui/button/index.js';
   import {Input} from '#lib/components/ui/input/index.js';
+  import {workspaceByCode} from '#lib/pc/workspaces.ts';
+  import WorkspacePanel from '#lib/pc/WorkspacePanel.svelte';
   import EntryForm from '#lib/pc/EntryForm.svelte';
   import catalog from '#lib/pc/menu.json';
   import {screens} from '#lib/pc/reports.ts';
@@ -12,7 +14,7 @@
     [section.name,m.code,m.title].some(text=>text.includes(filter.trim())))})).filter(s=>s.menus.length));
 </script>
 <svelte:head><title>{data.menu.title} · MTech</title></svelte:head>
-<header><a href={resolve('/')}>MTech</a><span>시설 업무</span><Button variant="outline" href={resolve('/')}>업무 채팅</Button></header>
+<header><a href={resolve('/')}>MTech</a><span>시설 업무</span>{#if data.permissions.dashboard}<a href={resolve('/pc/dashboard')}>입소·면회 현황</a>{/if}<Button variant="outline" href={resolve('/')}>업무 채팅</Button></header>
 <div class="layout">
   <nav aria-label="PC 업무 메뉴">
     <h2>업무 메뉴</h2>
@@ -21,10 +23,10 @@
       <details open={!!filter || section.menus.some(m=>m.code===data.menu.code)}>
         <summary>{section.name}</summary>
         {#each section.menus as menu (menu.code)}
-          {#if screens[menu.code]}
+          {#if data.allowed.includes(menu.code)}
             <a aria-current={menu.code===data.menu.code?'page':undefined} href={resolve('/pc/[[menu]]',{menu:menu.code})}>{menu.title}</a>
           {:else}
-            <span class="pending">{menu.title} <small>준비 중</small></span>
+            <span class="pending">{menu.title} <small>{screens[menu.code]||workspaceByCode.has(menu.code)?'권한 필요':'보류'}</small></span>
           {/if}
         {/each}
       </details>
@@ -33,7 +35,16 @@
   <main>
     <p>{data.menu.code} · {catalog.find(s=>s.menus.some(m=>m.code===data.menu.code))?.name}</p>
     <h1>{data.menu.title}</h1>
-    {#if data.screen}
+    {#if data.menu.code==='1-1'}<p><a href={resolve('/pc/1-1/history')}>입퇴소·등급·생활실 이력</a> · <a href={resolve('/pc/1-1/files')}>입소 서류와 설명 증빙</a></p>{/if}
+    {#if data.menu.code==='2-1-1'}<p><a href={resolve('/pc/2-1-1/batch')+'?'+new URLSearchParams({date:data.date,meal:data.serving})}>여러 수급자 식사 통합 입력</a></p>{/if}
+    {#if data.menu.code==='1-3'}<p><a href={resolve('/pc/1-3/forms')}>시설 승인 양식 등록·개정</a></p>{/if}
+    {#if ['1-2','1-3','3-4'].includes(data.menu.code)}<p><a href={resolve('/pc/1-3/edit')}>수급자 평가 작성·조회</a> · <a href={resolve('/pc/1-1/files')}>설명 증빙</a></p>{/if}
+    {#if ['2-1','2-1-3','2-9','2-10'].includes(data.menu.code)}<p><a href={resolve('/pc/reviews')}>하루 기록 확인·월간 검토와 출력</a></p>{/if}
+    {#if ['10-2','10-3','10-6'].includes(data.menu.code)}<p><a href={resolve('/pc/family-shares')}>보호자 공개 승인·회수</a></p>{/if}
+    {#if data.workspace}
+      {#if form?.message}<p role="alert">{form.message}</p>{/if}
+      <WorkspacePanel workspace={data.workspace} date={data.date} name={data.name} requestId={data.requestId} draft={form?.draft}/>
+    {:else if data.screen}
       {#if data.screen!=='forms'}
         <form method="GET">
           <label>기준일<Input type="date" name="date" value={data.date} required/></label>
@@ -46,7 +57,7 @@
       {#if data.screen==='monthly'}<p>{data.date.slice(0,4)}년 · 등록된 입퇴소 이력 기준</p><Button variant="outline" onclick={()=>window.print()}>통계 출력</Button>{/if}
       {#if form?.message}<p role="alert">{form.message}</p>{/if}
       <EntryForm {data}/>
-      {#if data.screen==='outing-entry'}
+      {#if data.screen==='outing-entry' && data.permissions.canDepart}
         <h2>출발 등록</h2>
         <form method="POST" action="?/outing">
           <input type="hidden" name="action" value="depart"/><input type="hidden" name="requestId" value={'depart-'+data.requestId}/>
@@ -66,10 +77,10 @@
       {#if data.screen==='outings'}<Button variant="outline" onclick={()=>window.print()}>내역 출력</Button>{/if}
       {#if data.report.columns.length}
         <div class="table"><table><thead><tr>{#each data.report.columns as c (c)}<th>{c}</th>{/each}</tr></thead>
-          <tbody>{#each data.report.rows as row,i (i)}<tr>{#each row as v,j (j)}<td>{v}</td>{/each}</tr>{:else}<tr><td colspan={data.report.columns.length}>조회된 기록이 없습니다.</td></tr>{/each}</tbody>
+          <tbody>{#each data.report.rows as row,i (i)}<tr>{#each row as v,j (j)}<td>{#if data.report.links?.[i]?.[j]}<a href={data.report.links[i][j]}>{v}</a>{:else}{v}{/if}</td>{/each}</tr>{:else}<tr><td colspan={data.report.columns.length}>조회된 기록이 없습니다.</td></tr>{/each}</tbody>
         </table></div>
       {:else if data.screen==='meal'}<p>수급자 이름과 날짜를 입력해 식사 계획과 제공 기록을 조회하세요.</p>{/if}
-    {:else}<p>이 메뉴는 준비 중입니다.</p>{/if}
+    {:else}<p>외부 연동 및 사업주 협의를 위해 보류한 메뉴입니다.</p>{/if}
   </main>
 </div>
 <style>
