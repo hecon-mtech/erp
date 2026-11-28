@@ -1,0 +1,18 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+/* Staff controls share the facility palette with the navigation. */
+@theme {
+	--color-primary: #214e44;
+	--color-primary-foreground: white;
+	--color-background: white;
+	--color-foreground: #183d39;
+	--color-border: #57776d;
+	--color-input: #57776d;
+	--color-muted: #e9f4ef;
+	--color-secondary: #e9f4ef;
+	--color-secondary-foreground: #183d39;
+	--color-destructive: #a32428;
+	--color-ring: #287363;
+}

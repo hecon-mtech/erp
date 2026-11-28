@@ -1,0 +1,11 @@
+node_modules/
+.svelte-kit/
+build/
+.env
+data/
+docs/business/*.docx
+
+.DS_Store
+__pycache__/
+.env.*
+!.env.example

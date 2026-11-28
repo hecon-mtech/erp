@@ -1,0 +1,21 @@
+import * as oidc from 'openid-client';
+import { error, redirect } from '@sveltejs/kit';
+import { provider } from '#lib/server/google.ts';
+import { startSession } from '#lib/server/db.ts';
+import { env } from 'node:process';
+import type { RequestHandler } from './$types';
+export const GET: RequestHandler = async ({ cookies,url }) => {
+  const login = cookies.get('login');
+  cookies.delete('login',{path:'/auth/callback'});
+  if (!login) error(400,'로그인을 다시 시작해 주세요.');
+  const {verifier,state,nonce} = JSON.parse(login);
+  const config = await provider();
+  const callback = new URL(env.GOOGLE_REDIRECT_URI!);
+  callback.search = url.search;
+  const tokens = await oidc.authorizationCodeGrant(config,callback,{pkceCodeVerifier:verifier,expectedState:state,expectedNonce:nonce,idTokenExpected:true});
+  const user = tokens.claims();
+  const allowed = (env.MTECH_STAFF_EMAILS ?? '').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
+  if (!user || typeof user.email !== 'string' || user.email_verified !== true || !allowed.includes(user.email.toLowerCase())) error(403,'시설에 등록된 직원 계정이 필요합니다.');
+  cookies.set('session', startSession(user.sub,user.email),{path:'/',httpOnly:true,sameSite:'lax',secure:url.protocol==='https:',maxAge:8*3600});
+  redirect(303,'/');
+};

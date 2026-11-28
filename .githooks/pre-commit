@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+
+# Check the index so partially staged SQL and SQLite changes are validated together.
+dbdir=web/database
+if git diff --cached --quiet -- "$dbdir" .githooks/pre-commit; then
+  exit 0
+fi
+
+snapshot=$(mktemp -d)
+trap 'rm -rf "$snapshot"' EXIT
+for file in check-pair.mjs template.sql training-templates.sql template.sqlite example.sqlite; do
+  if ! git show ":$dbdir/$file" > "$snapshot/$file"; then
+    echo "SQLite 검사에 필요한 파일을 함께 스테이징하세요: $dbdir/$file" >&2
+    exit 1
+  fi
+done
+node "$snapshot/check-pair.mjs"

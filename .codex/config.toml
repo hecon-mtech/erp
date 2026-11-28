@@ -1,0 +1,18 @@
+[mcp_servers.svelte]
+command = "node"
+args = ["node_modules/@sveltejs/mcp/dist/index.mjs"]
+cwd = "/Users/goonzard/Economics/mtech/web"
+
+[mcp_servers.shadcn]
+command = "node"
+args = ["node_modules/shadcn/dist/index.js", "mcp"]
+cwd = "/Users/goonzard/Economics/mtech/web"
+
+[mcp_servers.mtech-care]
+command = "node"
+args = ["codemode/server.mjs"]
+cwd = "/Users/goonzard/Economics/mtech/web"
+
+[mcp_servers.mtech-care.env]
+MTECH_URL = "http://localhost:5173"
+MTECH_TEST_LOGIN = "1"
