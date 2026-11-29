@@ -1,3 +1,4 @@
+import {readLines} from '../chat/read-lines.ts';
 import { readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
 import {db} from './db.ts';
@@ -93,7 +94,7 @@ export function workflowTools(previous:Workflow|undefined,grants:Set<string>,men
   return scope && grants.has('care.read')?[...tools,tool('select_entire_scope','직전 질문의 전체 범위를 선택하는 후속 답변. 이전 업무와 다른 조건을 유지합니다.',{})]:tools;
 }
 
-export async function interpretWorkflow(history:Turn[], send:typeof fetch, previous:Workflow|undefined,grants:Set<string>,menus:MenuAccess) {
+export async function interpretWorkflow(history:Turn[], send:typeof fetch, previous:Workflow|undefined,grants:Set<string>,menus:MenuAccess, publish?:(kind:'status'|'delta',text:string)=>void) {
   const env={...process.env};
   // In local development read the server-side file per turn to support key rotation.
   if(import.meta.env?.DEV) {
@@ -167,6 +168,7 @@ ask_staff는 자연스러운 한국어 질문 한 문장과 빠진 필드를 반
       allowedWorkspaceMenu(menus,r.name.slice(5).replace('_','.'),explicit.code)):routes;
     const dimensions={
       flow:{type:'string',enum:['new','continue','cancel']},
+      purpose:{type:'string',enum:['identified','ambiguous'],description:'대상·날짜·주제만 있고 가능한 결과물이 여러 가지면 ambiguous. 직전 질문에 대한 답으로 결과물이 정해졌으면 identified.'},
       objective:{type:['string','null'],enum:[...options.map(r=>r.objective),null],
         description:'직원이 요청한 결과와 일치하는 행동 · 업무 종류 · 산출물. 취소 또는 업무 자체가 모호하면 null.'},
       menu:{type:['string','null'],enum:[...(explicit?[explicit.code]:menus.map(m=>m.code)),null],
@@ -177,7 +179,7 @@ ask_staff는 자연스러운 한국어 질문 한 문장과 빠진 필드를 반
     const classification=await modelCall([tool('structure_intent','직원의 대화 흐름, 최종 행동, 업무 종류와 명시한 조건을 구조화합니다.',dimensions)],
       '마지막 발화에서 요청한 결과물을 식별하세요. 각 선택지는 행동 · 업무 종류 · 산출물이 한 세트입니다. '+
       '무엇을 얻거나 남기려는지, 식별번호가 가리키는 기록 종류와 단위(개별 건·목록·집계·변경 이력), 기존 작업 조회인지 새 작업 시작인지 구분하세요. 명시한 문서·입소 건·이전 작업 번호의 종류를 우선하세요. '+
-      '대상이나 날짜 등 필수값 부족은 업무 모호성이 아닙니다. 일상적인 질문도 해당 결과물을 고르세요. '+
+      '대상이나 날짜 등 필수값 부족은 업무 모호성이 아닙니다. 계획, 실제 기록, 둘의 비교처럼 서로 다른 결과가 가능한데 직원이 주제만 말했으면 purpose=ambiguous, objective=null로 두세요. 확인 질문에 한 답은 앞선 대상과 날짜를 유지하세요. '+
       '취소는 cancel, 업무 자체를 판단할 근거가 없으면 new와 null입니다. 업무가 명확하면 필수값이 없어도 산출물을 고르세요. 같은 업무에 조건을 답하면 continue와 이전 산출물을 고르고, 이전 결과를 참조해 다른 산출물을 요청하면 new입니다. '+
       '직원의 마지막 발화에 있는 조건만 인용하세요. PC메뉴 업무인 경우에만 해당 메뉴를 고르세요. 번호를 명시한 PC 메뉴를 우선하세요. '+
       '업무를 고를 때 기준일 당시의 상태와 여러 시점의 이력, 수급자·업무일의 확정과 번호가 붙은 배치 작업의 확정을 구분하세요. '+
@@ -188,7 +190,7 @@ ask_staff는 자연스러운 한국어 질문 한 문장과 빠진 필드를 반
       !dimensions.objective.enum.includes(structured.objective)||!dimensions.menu.enum.includes(structured.menu)||!Array.isArray(structured.conditions))
       throw new CareError(502,'model_response','업무 해석 결과를 확인할 수 없습니다.');
     const intent:Interpretation={...structured,objective:route?.objective,action:route?.action??'미정',domain:route?.domain??'미정'};
-    if(!route && intent.flow!=='cancel')intent.flow='clarify';
+    if((!route || structured.purpose==='ambiguous') && intent.flow!=='cancel')intent.flow='clarify';
     const menu=route?.domain==='PC메뉴'?(explicit?.code??intent.menu??(intent.flow==='continue'?previous?.fields.menu:undefined)):undefined;
     const selected=candidateNames(intent,options,names,previous).filter(name=>
       !menu || !name.startsWith('care_workspace_') || name==='care_workspace_schema' ||
@@ -196,6 +198,26 @@ ask_staff는 자연스러운 한국어 질문 한 문장과 빠진 필드를 반
 
     if(!selected.length)return {name:'ask_staff',args:{fields:['operation'],message:'어떤 업무를 어떻게 처리할지 알려주세요.'}};
     if(intent.flow==='cancel')return {name:'cancel_task',args:{}};
+    if(intent.flow==='clarify' && publish){
+      publish('status','확인 질문을 작성하고 있어요.');
+      const response=await send('https://api.openai.com/v1/responses',{
+        method:'POST',headers:{Authorization:'Bearer '+env.OPENAI_API_KEY,'Content-Type':'application/json'},
+        body:JSON.stringify({model:env.OPENAI_TEXT_MODEL||'gpt-4.1-mini',store:false,stream:true,input,
+          instructions:'한국 요양시설 업무 채팅입니다. 업무를 호출하기 전에 직원에게 확인할 질문 한 문장만 작성하세요. 이미 받은 이름·날짜는 다시 묻지 마세요. 모호한 결과물의 구체적인 선택지를 제시하세요. 예를 들어 점심만 언급하면 식사 계획, 실제 섭취 기록, 둘의 비교 중 무엇을 원하는지 묻습니다. 기록이나 실행 결과를 추측하지 마세요. 사용 가능한 업무: '+options.map(r=>r.objective).join(', ')}),
+        signal:AbortSignal.timeout(30000)
+      });
+      if(!response.ok||!response.body)throw new CareError(503,'model_unavailable','확인 질문을 받지 못했습니다.');
+      let message='',complete=false;
+      for await(const line of readLines(response.body)){
+        if(!line.startsWith('data:')||line.slice(5).trim()==='[DONE]')continue;
+        const frame=JSON.parse(line.slice(5));
+        if(frame.type==='response.output_text.delta'){message+=frame.delta;publish('delta',frame.delta);}
+        if(frame.type==='response.completed')complete=true;
+      }
+      if(!complete||!message.trim())throw new CareError(502,'model_response','확인 질문이 중단되었습니다.');
+      return {name:'ask_staff',args:{fields:['operation'],message}};
+    }
+    publish?.('status','업무에 필요한 입력을 확인하고 있어요.');
     const candidates=tools.filter(t=>selected.includes(t.name)).map(t=>{
       const op=operations.find(o=>businessTool(o.operation)===t.name);
       if(!op)return t;

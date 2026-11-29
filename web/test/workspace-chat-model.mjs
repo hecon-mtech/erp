@@ -5,6 +5,10 @@ globalThis.fetch=async function(/** @type {RequestInfo | URL} */ url,/** @type {
   if(String(url)!=='https://api.openai.com/v1/responses')return network(url,init);
   const prompt=JSON.parse(String(init?.body));
   const last=prompt.input.at(-1).content;
+  if(prompt.stream){
+    const frames=['식사 계획과 ', '실제 섭취 기록 중 무엇을 볼까요?'].map(delta=>({type:'response.output_text.delta',delta}));
+    return new Response([...frames,{type:'response.completed'}].map(f=>'data: '+JSON.stringify(f)+'\n\n').join(''));
+  }
   const extraction=prompt.tools.length===1 && prompt.tools[0].name==='extract_menu_fields';
   const privateMenu='월별 직원 보수 대장';
   if(prompt.instructions.includes(privateMenu) || prompt.tools.some((/** @type {{name:string}} */ t)=>t.name==='care_migration_confirm'))
@@ -50,6 +54,7 @@ globalThis.fetch=async function(/** @type {RequestInfo | URL} */ url,/** @type {
     const flow=fn==='answer_pending'||last==='점검 결과 정상. 비상구 확인.'?'continue':'new';
     args={flow,objective:route?[route.intent.action,route.intent.domain,route.description].join(' · '):null,domain:route?.intent.domain??(fn==='answer_pending'?'수급자':'식사'),
       action:route?.intent.action??(fn==='answer_pending'?'변경':'조회'),menu:args.menu??null,conditions:[]};
+    if(last==='예시가람의 11월 14일 점심은?')args={...args,purpose:'ambiguous',objective:null};
     fn='structure_intent';
   }else if(!prompt.tools.some((/** @type {{name:string}} */ t)=>t.name===fn))throw Error('unexpected candidate '+fn);
   return Response.json({output:[{type:'function_call',name:fn,arguments:JSON.stringify(args)}]});

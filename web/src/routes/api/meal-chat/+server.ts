@@ -23,7 +23,8 @@ import {reviewRoom} from '#lib/server/care/room-review.ts';
 import {reviewDischarge} from '#lib/server/care/discharge-review.ts';
 
 const labels:Record<string,string>={breakfast:'아침',lunch:'점심',dinner:'저녁',snack:'간식'};
-export const POST:RequestHandler=async event=>{
+type Publish=(kind:'status'|'delta',text:string)=>void;
+async function handleChat(event:Parameters<RequestHandler>[0],publish?:Publish){
   const usedTools:string[]=[];
   let activeOperation:string|null=null;
   let reviewClosed=false;
@@ -113,7 +114,7 @@ export const POST:RequestHandler=async event=>{
       }
       const turn=patch && previousOp && prior?{kind:'catalog' as const,toolName:'care_'+previousOp.operation.replaceAll('.','_'),command:{
         operation:previousOp.operation,arguments:{...prior.fields,...patch,...(patch.values?{values:{...prior.fields.values as object,...patch.values as object}}:{})}
-      }}:await interpretWorkflow(h.map((t:Turn)=>({role:t.role,content:t.content})),fetch,prior,grants,menus);
+      }}:await interpretWorkflow(h.map((t:Turn)=>({role:t.role,content:t.content})),fetch,prior,grants,menus,publish);
       usedTools.push(turn.toolName??({cancel:'cancel_task',catalog:'catalog',ask:'ask_staff',residents:'list_residents',lookup:'compare_meal'})[turn.kind]);
       const readOnly=turn.kind==='lookup'||turn.kind==='residents'||
         (turn.kind==='catalog'&&catalogTools.some(op=>op.operation===turn.command.operation&&op.method==='GET'));
@@ -129,8 +130,8 @@ export const POST:RequestHandler=async event=>{
           return reply({operation:collecting.operation,status:'needs_input',message:'추가로 필요한 항목은 '+controls.map(f=>f.label).join(', ')+'입니다.',
             requiredFields:collecting.missing,result:{form:'fields',fields:controls,continuation:input.continuation},error:null});
         }
-        const op=turn.operation??(turn.draft?'meal.compare':prior?.operation??'');
-        const workflow=state(op,turn.draft??prior?.fields??{},'collecting',turn.fields);
+        const op=turn.fields.includes('operation')?'':turn.operation??(turn.draft?'meal.compare':prior?.operation??'');
+        const workflow=state(op,op?(turn.draft??prior?.fields??{}):{},'collecting',turn.fields,op?prior?.refs??[]:[]);
         return reply({operation:op||null,status:'needs_input',message:turn.message,requiredFields:turn.fields,result:{form:op==='meal.compare'&&turn.draft&&turn.fields.includes('date')?'mealDates':'clarify',fields:chatFields(turn.fields.length?turn.fields:['operation'],{},{}),continuation:chat.save({workflow})},error:null});
       }
       if(turn.kind==='catalog'){
@@ -249,4 +250,24 @@ export const POST:RequestHandler=async event=>{
     const err=e instanceof CareError?e:new CareError(502,'assistant_unavailable','모델 응답을 받지 못했습니다. 다시 시도해 주세요.');
     return reply({operation:activeOperation,status:'error',message:err.message,requiredFields:[],result:null,error:{code:err.code,message:err.message}},err.status);
   }
+}
+
+export const POST:RequestHandler=event=>{
+  if(!event.request.headers.get('accept')?.includes('application/x-ndjson'))return handleChat(event);
+  const encoder=new TextEncoder();
+  let closed=false;
+  return new Response(new ReadableStream({
+    async start(controller){
+      const write=(frame:unknown)=>{if(!closed)controller.enqueue(encoder.encode(JSON.stringify(frame)+'\n'));};
+      try{
+        write({kind:'status',text:'질문을 확인하고 있어요.'});
+        const response=await handleChat(event,(kind,text)=>write({kind,text}));
+        write({kind:'result',reply:await response.json(),tools:response.headers.get('x-mtech-tools'),
+          closed:response.headers.get('x-mtech-review-closed')==='true'});
+      }catch{
+        write({kind:'result',reply:{status:'error',message:'응답이 중단되었습니다. 처리 결과를 확인해 주세요.'}});
+      }finally{if(!closed)controller.close();}
+    },
+    cancel(){closed=true;}
+  }),{headers:{'content-type':'application/x-ndjson; charset=utf-8','cache-control':'no-store','x-accel-buffering':'no'}});
 };

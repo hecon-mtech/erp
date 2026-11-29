@@ -5,7 +5,7 @@
   import '#lib/styles/shadcn.css';
   let { data } = $props();
 </script>
-<svelte:head><title>MTech · 시설 업무</title><meta name="theme-color" content="#0d0c18"/></svelte:head>
+<svelte:head><title>MTech · 업무 채팅</title><meta name="theme-color" content="#0d0c18"/></svelte:head>
 <div class="shell" class:auth={!data.email}>
   <header><div class="wordmark"><Orbit mini/> MTech</div>
     {#if data.email}<div class="account"><Button class="quiet" href="/pc">PC 업무</Button><span>{data.email}</span><form method="POST" action="?/logout"><Button class="quiet" type="submit">로그아웃</Button></form></div>{/if}
@@ -15,7 +15,7 @@
   {:else}
     <main class="welcome">
       <div class="visual"><div class="planet"></div><div class="stars"></div><div class="brand"><Orbit/><b>MTech</b></div></div>
-      <section><h1>시설 업무 로그인</h1><p>직원 계정으로 식사 계획과 제공 기록을 확인하세요.</p>
+      <section><h1>업무 채팅 로그인</h1><p>직원 계정으로 식사 계획과 제공 기록을 확인하세요.</p>
         {#if data.testLoginEnabled}
           <form method="POST" action="?/testLogin"><Button class="primary" type="submit">테스트 계정으로 로그인 <span aria-hidden="true">→</span></Button></form>
         {:else}<Button href="/auth/login" class="primary">Google 계정으로 로그인 <span aria-hidden="true">→</span></Button>{/if}

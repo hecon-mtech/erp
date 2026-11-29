@@ -162,6 +162,23 @@ class WorkspaceChat(FacilityServer):
         finally:
             self.db.execute("DELETE FROM resident WHERE name='예시가람' AND birth_date='1959-01-02'")
 
+    def test_ambiguous_purpose_streams_a_question_before_execution(self):
+        from urllib import request
+        headers={'accept':'application/x-ndjson','content-type':'application/json','origin':self.url,
+                 'cookie':'session='+self.sessions['manager']}
+        body={'history':[{'role':'user','content':'예시가람의 11월 14일 점심은?'}]}
+        req=request.Request(self.url+'/api/meal-chat',headers=headers,data=json.dumps(body).encode())
+        with request.urlopen(req,timeout=10) as res:
+            frames=[json.loads(line) for line in res]
+        self.assertEqual('status',frames[0]['kind'])
+        end=frames[-1]
+        self.assertEqual(('result','ask_staff','needs_input',None),
+                         (end['kind'],end['tools'],end['reply']['status'],end['reply']['operation']))
+        self.assertEqual(['operation'],end['reply']['requiredFields'])
+        deltas=[f['text'] for f in frames if f['kind']=='delta']
+        self.assertGreater(len(deltas),1)
+        self.assertEqual(end['reply']['message'],''.join(deltas))
+
     def test_meal_end_without_start(self):
         def ask(text,token=None):
             status,r=self.http('reader','/api/meal-chat','POST',dict(history=[dict(role='user',content=text)],continuation=token))

@@ -1,5 +1,7 @@
 # MTech 요양시설 업무
 
+[업무 채팅 처리 흐름과 도구 목록](docs/chat-tools.md)
+
 web에 독립 SvelteKit 프로젝트를 둡니다. docs/business에는 고용주의 원본 개발 명세서를 보관합니다. 명세서는 로컬에 보관하며 기본 Git 추적 대상에서 제외합니다.
 
 [원본 명세 기준 기능 구현 현황](docs/implementation-status.md)에서 구현된 DB·API·채팅과 메뉴별 남은 작업을 확인할 수 있습니다. 직원이 사용할 메뉴별 질문과 입력 예시는 [직원용 업무·질문 안내](docs/staff-questions.md)에 정리했습니다.
