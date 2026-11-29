@@ -29,17 +29,17 @@
   {#each fields as f (f.key)}
     <div>
       {#if f.type==='date'||f.type==='datetime'}
-        <label>{f.label}{f.type==='datetime'?' · 날짜':''}<Input type="date" name={f.key} value={f.initial?.slice(0,10)} required disabled={busy}/></label>
+        <label>{f.label}{f.optional?' (해당 시)':''}{f.type==='datetime'?' · 날짜':''}<Input type="date" name={f.key} value={f.initial?.slice(0,10)} required={!f.optional} disabled={busy}/></label>
         <Button type="button" variant="outline" disabled={busy} onclick={e=>setToday(e.currentTarget.closest('form'),f.key)}>오늘</Button>
-        {#if f.type==='datetime'}<label>시각 (한국 시간)<Input type="time" name={f.key+'.time'} required disabled={busy}/></label>{/if}
+        {#if f.type==='datetime'}<label>시각 (한국 시간)<Input type="time" name={f.key+'.time'} required={!f.optional} disabled={busy}/></label>{/if}
       {:else if f.type==='choice'||f.type==='boolean'}
-        <label>{f.label}<select name={f.key} required disabled={busy}><option value="">선택</option>
+        <label>{f.label}{f.optional?' (해당 시)':''}<select name={f.key} value={f.initial??''} required={!f.optional} disabled={busy}><option value="">선택</option>
           {#each f.options??['true','false'] as v (v)}<option value={v}>{f.type==='boolean'?(v==='true'?'예':'아니요'):v}</option>{/each}
         </select></label>
       {:else if f.type==='array'||f.type==='object'}
-        <label>{f.label} (JSON)<textarea name={f.key} required disabled={busy}></textarea></label>
+        <label>{f.label}{f.optional?' (해당 시)':''} (JSON)<textarea value={f.initial} name={f.key} required={!f.optional} disabled={busy}></textarea></label>
       {:else}
-        <label>{f.label}<Input name={f.key} type={f.type==='integer'?'number':f.type} step={f.type==='number'?'any':undefined} required disabled={busy}/></label>
+        <label>{f.label}{f.optional?' (해당 시)':''}<Input name={f.key} type={f.type==='integer'?'number':f.type} value={f.initial} step={f.type==='number'?'any':undefined} required={!f.optional} disabled={busy}/></label>
       {/if}
     </div>
   {/each}

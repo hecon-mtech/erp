@@ -1,12 +1,12 @@
 import { db } from '../db.ts';
-import { day, invalid, text } from './input.ts';
+import { day, instant, invalid, text } from './input.ts';
 import { effective } from './planning.ts';
 import { similarResidents } from './resident-name.ts';
 import { listMeals } from './meals.ts';
 
 const mealNames=['breakfast','lunch','dinner','snack'];
 type Person = {name?: string; residentId?: number};
-type Dates = {mode:'dates';values:string[]}|{mode:'range';from:string;to:string}|{mode:'recorded'};
+type Dates = {mode:'dates';values:string[]}|{mode:'range';from:string;to:string}|{mode:'recorded'}|{mode:'until';to:string};
 export type Group = {all?:boolean;residents:Person[];meals:string[];dates:Dates};
 type View = 'actual'|'plan'|'compare';
 
@@ -25,11 +25,17 @@ function meal(value:unknown){
 function dates(value:unknown):Dates{
   const d=object(value);
   if(d.mode==='recorded')return {mode:'recorded'};
+  if(d.mode==='until'){const to=text(d.to,'종료일');cutoff(to);return {mode:'until',to};}
   if(d.mode==='dates')return {mode:'dates',values:[...new Set(array(d.values,'dates',366).map(v=>day(v,'date')))]};
   if(d.mode!=='range')invalid('dates.mode');
   const from=day(d.from,'from'),to=day(d.to,'to');
   if(from>to || Date.parse(to)-Date.parse(from)>3660*86400000)invalid('조회 기간');
   return {mode:'range',from,to};
+}
+// Calendar bounds include the full facility day. Instant bounds include the exact second.
+function cutoff(to:string){
+  if(to.length===10)return instant(day(to,'종료일')+'T23:59:59+09:00','종료 시각');
+  return instant(to,'종료 시각');
 }
 function person(value:unknown):Person{
   const p=object(value);
@@ -44,7 +50,7 @@ function people(p:Person){
     WHERE (? IS NULL OR replace(name,' ','')=?) AND (? IS NULL OR id=?) ORDER BY id`)
     .all(p.name??null,p.name?.replace(/\s/g,'')??null,p.residentId??null,p.residentId??null);
 }
-function details(residentId:number,date:string,serving:string,view:View){
+function details(residentId:number,date:string,serving:string,view:View,through=Infinity){
   const start=Date.parse(date+'T00:00:00+09:00')/1000;
   const stays=db().prepare(`SELECT id FROM admission WHERE resident_id=? AND admitted_at<?
     AND (discharged_at IS NULL OR discharged_at>?) ORDER BY admitted_at,id`).all(residentId,start+86400,start);
@@ -52,7 +58,7 @@ function details(residentId:number,date:string,serving:string,view:View){
   return stays.map(row=>{
     const admissionId=Number(row.id);
     return {admissionId,plans:view==='actual'?[]:(effective(admissionId,date).plan?.items??[]).filter(i=>matches(i.service_code)),
-      records:view==='plan'?[]:listMeals(admissionId,date).meals.filter(r=>matches(r.serviceCode))};
+      records:view==='plan'?[]:listMeals(admissionId,date).meals.filter(r=>matches(r.serviceCode)&&Number(r.occurredAt)<=through)};
   });
 }
 export function legacyComparison(args:Record<string,unknown>){
@@ -65,22 +71,24 @@ export function legacyComparison(args:Record<string,unknown>){
 // overlap between groups before applying the stable page order.
 const slotsSql=`
 WITH RECURSIVE targets AS (
- SELECT json_extract(t.value,'$.id') id,m.value meal,
-   json_extract(t.value,'$.dates') dates FROM json_each(?) t,json_each(t.value,'$.meals') m
+ SELECT t.key target,t.value->>'id' id,m.value meal,t.value->'dates' dates,t.value->>'cutoff' cutoff
+ FROM json_each(?) t,json_each(t.value,'$.meals') m
 ), ranges(id,meal,day,last) AS (
- SELECT id,meal,json_extract(dates,'$.from'),json_extract(dates,'$.to') FROM targets WHERE dates->>'mode'='range'
+ SELECT id,meal,dates->>'from',dates->>'to' FROM targets WHERE dates->>'mode'='range'
  UNION ALL SELECT id,meal,date(day,'+1 day'),last FROM ranges WHERE day<last
 ), history AS (
- SELECT DISTINCT t.id,t.meal,date(r.occurred_at,'unixepoch','+9 hours') day
+ SELECT DISTINCT t.target,t.meal,date(r.occurred_at,'unixepoch','+9 hours') day
  FROM targets t JOIN admission a ON a.resident_id=t.id JOIN care_plan_version p ON p.admission_id=a.id
  JOIN care_plan_item i ON i.plan_id=p.id AND i.service_code IN(t.meal,'meal.'||t.meal)
- JOIN effective_meal_record r ON r.item_id=i.id WHERE t.dates->>'mode'='recorded'
-), slots AS (
- SELECT id,meal,day FROM ranges
- UNION SELECT t.id,t.meal,v.value FROM targets t,json_each(t.dates,'$.values') v WHERE t.dates->>'mode'='dates'
- UNION SELECT t.id,t.meal,h.day FROM targets t LEFT JOIN history h ON h.id=t.id AND h.meal=t.meal
- WHERE t.dates->>'mode'='recorded'
-) SELECT id,meal,day FROM slots ORDER BY id,day,meal LIMIT ? OFFSET ?`;
+ JOIN effective_meal_record r ON r.item_id=i.id WHERE t.dates->>'mode' IN ('recorded','until')
+ AND (t.cutoff IS NULL OR r.occurred_at<=t.cutoff)
+), slots(id,meal,day,cutoff) AS (
+ SELECT id,meal,day,NULL FROM ranges
+ UNION ALL SELECT t.id,t.meal,v.value,NULL FROM targets t,json_each(t.dates,'$.values') v WHERE t.dates->>'mode'='dates'
+ UNION ALL SELECT t.id,t.meal,h.day,t.cutoff FROM targets t LEFT JOIN history h ON h.target=t.target AND h.meal=t.meal
+ WHERE t.dates->>'mode' IN ('recorded','until')
+) SELECT id,meal,day,CASE WHEN count(*)=count(cutoff) THEN max(cutoff) END cutoff
+ FROM slots GROUP BY id,meal,day ORDER BY id,day,meal LIMIT ? OFFSET ?`;
 
 export function groupedComparison(args:Record<string,unknown>){
   const view=args.view??'compare';
@@ -103,10 +111,11 @@ export function groupedComparison(args:Record<string,unknown>){
   const names=new Map<number,string>();
   const targets=[];
   for(const [groupIndex,g] of groups.entries()){
+    const through=g.dates.mode==='until'?cutoff(g.dates.to):null;
     if(g.all){
       for(const row of population){
         names.set(Number(row.id),String(row.name));
-        targets.push({id:Number(row.id),dates:g.dates,meals:g.meals});
+        targets.push({id:Number(row.id),dates:g.dates,meals:g.meals,cutoff:through});
       }
     }
     for(const [personIndex,p] of g.residents.entries()){
@@ -118,17 +127,17 @@ export function groupedComparison(args:Record<string,unknown>){
       }
       const id=Number(hits[0].id);
       names.set(id,String(hits[0].name));
-      targets.push({id,dates:g.dates,meals:g.meals});
+      targets.push({id,dates:g.dates,meals:g.meals,cutoff:through});
     }
   }
   const pageSize=25;
   if(view==='eaters'){
     const rows=db().prepare(`WITH targets AS (
-      SELECT t.value->>'id' id,t.value->'dates' dates,m.value meal FROM json_each(?) t,json_each(t.value,'$.meals') m
+      SELECT t.value->>'id' id,t.value->'dates' dates,t.value->>'cutoff' cutoff,m.value meal FROM json_each(?) t,json_each(t.value,'$.meals') m
     ) SELECT DISTINCT a.resident_id AS residentId FROM targets t JOIN admission a ON a.resident_id=t.id
       JOIN care_plan_version p ON p.admission_id=a.id JOIN care_plan_item i ON i.plan_id=p.id AND i.service_code IN(t.meal,'meal.'||t.meal)
       JOIN effective_meal_record r ON r.item_id=i.id WHERE r.status='provided' AND r.intake IN ('less_than_half','half','half_or_more','full')
-      AND (t.dates->>'mode'='recorded' OR date(r.occurred_at,'unixepoch','+9 hours') IN (SELECT value FROM json_each(t.dates,'$.values'))
+      AND (t.dates->>'mode'='recorded' OR (t.dates->>'mode'='until' AND r.occurred_at<=t.cutoff) OR date(r.occurred_at,'unixepoch','+9 hours') IN (SELECT value FROM json_each(t.dates,'$.values'))
       OR date(r.occurred_at,'unixepoch','+9 hours') BETWEEN t.dates->>'from' AND t.dates->>'to')
       ORDER BY residentId LIMIT ? OFFSET ?`).all(JSON.stringify(targets),pageSize+1,(page-1)*pageSize);
     return {eaters:rows.slice(0,pageSize).map(r=>({residentId:r.residentId,name:names.get(Number(r.residentId))})),view,nextPage:rows.length>pageSize?page+1:null};
@@ -136,7 +145,7 @@ export function groupedComparison(args:Record<string,unknown>){
   const slots=db().prepare(slotsSql).all(JSON.stringify(targets),pageSize+1,(page-1)*pageSize);
   const items=slots.slice(0,pageSize).map(slot=>({
     residentId:Number(slot.id),name:names.get(Number(slot.id)),date:slot.day,meal:slot.meal,
-    stays:slot.day?details(Number(slot.id),String(slot.day),String(slot.meal),view):[]
+    stays:slot.day?details(Number(slot.id),String(slot.day),String(slot.meal),view,slot.cutoff==null?Infinity:Number(slot.cutoff)):[]
   }));
   return {items,view,nextPage:slots.length>pageSize?page+1:null};
 }

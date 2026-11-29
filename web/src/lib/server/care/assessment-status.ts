@@ -9,6 +9,9 @@ export function assessmentStatus(params: URLSearchParams) {
   const half = params.get('half');
   if (!year || !/^[1-9]\d{3}$/.test(year)) invalid('year');
   if (half !== '1' && half !== '2') invalid('half');
+  const category=params.get('category'), missing=params.get('missingOnly');
+  if(category!==null && !categories.some(c=>c===category))invalid('category');
+  if(missing!==null && missing!=='true' && missing!=='false')invalid('missingOnly');
   const resident = params.has('residentId') ? id(params.get('residentId')!) : null;
   const start = year + (half === '1' ? '-01-01' : '-07-01');
   const end = year + (half === '1' ? '-06-30' : '-12-31');
@@ -64,5 +67,10 @@ export function assessmentStatus(params: URLSearchParams) {
       row.items[category] = {status:String(record.status), date:String(record.date), source};
     }
   }
-  return {year:Number(year),half:Number(half),start,end,rows:[...rows.values()]};
+  const selected=[...rows.values()].flatMap(row=>{
+    const items=Object.fromEntries(Object.entries(row.items).filter(([key,item])=>
+      (!category || key===category) && (missing!=='true' || item.status==='not_recorded')));
+    return Object.keys(items).length?[{...row,items}]:[];
+  });
+  return {year:Number(year),half:Number(half),start,end,rows:selected};
 }

@@ -1,6 +1,6 @@
 import {requirePermission} from '../care/permissions.ts';
 import {freezeForm16Day} from './form16.ts';
-import {formatFacts,noteFacts} from './notes.ts';
+import {formatFacts,isReviewLayout,noteFacts} from './notes.ts';
 import {createHash} from 'node:crypto';
 import {db} from '../db.ts';
 import {CareError,day,id,invalid,text} from '../care/input.ts';
@@ -83,7 +83,7 @@ export function confirmDay(f:Fields,actor:string){
   }
   if(date>new Date(Date.now()+9*3600000).toISOString().slice(0,10))conflict('미래 일자의 기록을 확인할 수 없습니다.');
   const layout=f.layout??'lines';
-  if(layout!=='lines'&&layout!=='grouped'&&layout!=='paragraph')invalid('초안 배치');
+  if(!isReviewLayout(layout))invalid('초안 배치');
   if(f.confirmed!==true)invalid('작성자 확인');
   const note=typeof f.note==='string'?f.note.trim():'';
   const version=Number(review.previous?.version??0)+1;

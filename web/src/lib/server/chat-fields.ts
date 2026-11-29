@@ -3,7 +3,7 @@ import { facilityDate } from '../chat/field-types.ts';
 import { day, instant, invalid } from './care/input.ts';
 import { workspaceByCode } from '../pc/workspaces.ts';
 
-const labels:Record<string,string>={
+export const fieldLabels:Record<string,string>={
   operation:'업무',date:'기준일',residentId:'수급자 번호',admissionId:'입소 건 번호',admittedAt:'입소 일시',dischargedAt:'퇴소 일시',
   effectiveAt:'적용 일시',departedAt:'출발 일시',returnedAt:'복귀 일시',occurredAt:'발생 일시',at:'기준 시각',
   birthDate:'생년월일',assessedOn:'평가일',effectiveOn:'적용일',effectiveFrom:'적용 시작일',approvedOn:'승인일',
@@ -26,16 +26,40 @@ export function chatFields(keys:string[],schema:Record<string,string|undefined>,
   return keys.map(key=>{
     const spec=key.startsWith('values.')?menu?.fields?.find(f=>f.key===key.slice(7)):undefined;
     const type=spec?.type??(days.has(key)?'date':isInstant(key)?'datetime':key==='month'?'month':schema[key]??'text');
-    return {key,label:spec?.label??labels[key]??key,type:(['number','integer','boolean','choice','object','array','time','month','date','datetime'].includes(type)?type:'text') as ChatField['type'],
+    return {key,label:spec?.label??fieldLabels[key]??key,type:(['number','integer','boolean','choice','object','array','time','month','date','datetime'].includes(type)?type:'text') as ChatField['type'],
       options:spec?.options?[...spec.options]:undefined,initial:typeof args[key]==='string'?String(args[key]):undefined};
   });
+}
+export function inputFormFields(operation:string, keys:string[], schema:Record<string,string|undefined>, args:Record<string,unknown>){
+  const fields=chatFields(keys,schema,args);
+  if(!keys.length)return fields;
+  // Business rules can require one of several catalog fields, depending on the record.
+  const supplements:Record<string,string[]>={
+    'plan.create':['assessmentIds','previousVersionId','changeReason'], 'plan.edit':['items','assessmentIds'],
+    'migration.preview':['entity'], 'forms.install':['category'], 'plan.confirm':['reviewPeriod'], 'review.closeMonth':['reason'], 'review.confirmDay':['reason','exceptionReason','note'],
+    'meal.record':['actualDiet','actualHelp','intake','reason']
+  };
+  if(operation!=='workspace.record'){
+    const structured=Object.keys(schema).filter(k=>['array','object'].includes(schema[k]??'') && args[k]!=null);
+    const extra=[...new Set([...(supplements[operation]??[]),...structured])].filter(k=>!keys.includes(k));
+    return [...fields,...chatFields(extra,schema,args).map(f=>({...f,optional:true,
+      initial:args[f.key]==null?undefined:typeof args[f.key]==='object'?JSON.stringify(args[f.key]):String(args[f.key])}))];
+  }
+  const values=(args.values??{}) as Record<string,unknown>;
+  const menu=workspaceByCode.get(String(args.menu));
+  const optional=menu?.fields?.filter(f=>!keys.includes('values.'+f.key))??[];
+  return [...fields,...chatFields(optional.map(f=>'values.'+f.key),schema,args).map(f=>({...f,optional:true,initial:values[f.key.slice(7)]==null?undefined:String(values[f.key.slice(7)])}))];
 }
 export function fieldPatch(specs:ChatField[],input:unknown){
   if(!input||typeof input!=='object'||Array.isArray(input))invalid('입력 항목');
   const data=input as Record<string,unknown>,patch:Record<string,unknown>={};
   if(Object.keys(data).some(k=>!specs.some(s=>s.key===k)))invalid('요청하지 않은 항목');
-  for(const {key,type,label,options} of specs){
-    const v=data[key];if(typeof v!=='string'||!v.trim())invalid(label);
+  for(const {key,type,label,options,optional} of specs){
+    const v=data[key];if(optional && (v==null||v==='')){
+      if(v==='' && key.startsWith('values.'))patch.values={...patch.values as Record<string,unknown>,[key.slice(7)]:undefined};
+      continue;
+    }
+    if(typeof v!=='string'||!v.trim())invalid(label);
     let value:unknown=v.trim();
     if(type==='date')day(v,label);
     if(type==='datetime')instant(v,label);
@@ -57,7 +81,7 @@ export function temporalReply(key:string,utterance:string,prior:unknown,now=Date
   const s=utterance.trim().replace(/[.!。]$/,'').trim();
   const m=s.match(/^(?:(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일|(\d{4})[-/](\d{1,2})[-/](\d{1,2}))$/);
   let date;
-  if(m){date=[m[1]??m[4],m[2]??m[5],m[3]??m[6]].map(x=>x.padStart(2,'0')).join('-');day(date,labels[key]);}
+  if(m){date=[m[1]??m[4],m[2]??m[5],m[3]??m[6]].map(x=>x.padStart(2,'0')).join('-');day(date,fieldLabels[key]);}
   if(['오늘','지금','현재'].includes(s)){
     if(isInstant(key)&&s!=='오늘')return new Date(now+9*3600_000).toISOString().slice(0,19)+'+09:00';
     date=facilityDate(now);

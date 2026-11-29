@@ -23,13 +23,16 @@ PC 테마는 [공통 레이아웃](../web/src/routes/pc/+layout.svelte), 일반 
 
 ## 1. 실제 호출할 수 있는 업무 함수
 
-**실행 결과 · 2026-11-28** — 예시 SQLite 복사본과 프로덕션 빌드에서 58개 함수 모두 성공 응답과 결과를 확인했다. 58개 모두 권한 없는 직원에게 403을 반환했고, 쓰기 30개는 동일 요청 ID 재전송 시 최초 결과를 반환했다. 테스트 열의 ‘실대화’는 이전에 브라우저와 실제 모델로 별도 확인한 항목이다. [전체 함수 통합 테스트](../web/test/catalog-contract.py)
+**실채팅 검수 · 2026-11-29** — 172개 예문을 각각 두 번 실행했다. 양회 통과 170개, 도구 변동 실패 1개, 처리·대조 실패 1개. [직전 11개 최초 오류와 전체 회차별 결과](staff-questions.md)
+
+**실행 결과 · 2026-11-28** — 예시 SQLite 복사본과 프로덕션 빌드에서 59개 함수 모두 성공 응답과 결과를 확인했다. 59개 모두 권한 없는 직원에게 403을 반환했고, 쓰기 30개는 동일 요청 ID 재전송 시 최초 결과를 반환했다. 테스트 열의 ‘실대화’는 이전에 브라우저와 실제 모델로 별도 확인한 항목이다. [전체 함수 통합 테스트](../web/test/catalog-contract.py)
 
 | 명세서랑 연결번호 | 세부 기능 정의 | API 구현 여부 | 대화 구현 여부 | 테스트 여부 | Edge Case 점검 및 구현 여부 |
 |---|---|---|---|---|---|
 | CF01~CF11 | 메뉴 검색 후 입력 문항과 대상 종류, 조회 원기록 메뉴를 확인합니다. | 구현 · workspace.schema<br>GET /api/pc-workspaces | 공통 연결 | 자동 · Code Mode | 점검 · 무권한 호출 거부 |
 | CF01~CF11 | 원본 PC 메뉴별 날짜 범위의 기록·집계 결과 조회 | 구현 · workspace.list<br>GET /api/pc-workspaces/{menu}/records | 공통 연결 | 자동 · Code Mode | 점검 · 무권한 호출 거부 |
 | CF01~CF11 | 원본 PC 메뉴에 검토한 업무 원기록 저장 | 구현 · workspace.record<br>POST /api/pc-workspaces/{menu}/records | 공통 연결 | 자동 · Code Mode | 점검 · 무권한 호출 거부 및 동일 요청 재전송 |
+| CF01 · 1-1 | 입소 건 번호로 수급자와 입소 시각·기준 시각 상태 조회 | 구현 · admissions.get<br>GET /api/admissions/{admissionId} | 공통 연결 | Code Mode 계약 테스트 | 입소 직전과 입소 시각 경계, 조회 권한 검사 |
 | CF01 · 1-1 · BR-ADM-01~04 · BR-PLAN-05 | 수급자의 전체 실제 입퇴소·등급·생활실 이력 조회 | 구현 · residents.history<br>GET /api/residents/{residentId}/history | 공통 연결 | 자동 · Code Mode | 점검 · 무권한 호출 거부 |
 | CF01 · 1-1 · BR-ADM-01~04 · BR-PLAN-05 | 수급자 문서·계약·외부 접수·확정 계획 설명 이력 | 구현 · admissionFiles.list<br>GET /api/residents/{residentId}/files | 공통 연결 | 자동 · Code Mode | 점검 · 무권한 호출 거부 |
 | CF01 · 1-1 · BR-ADM-01~04 · BR-PLAN-05 | 입소 확인·보호자·계약·계획 설명·외부 제출 문서 생성 | 구현 · admissionFiles.create<br>POST /api/residents/{residentId}/files | 공통 연결 | 자동 · Code Mode | 점검 · 무권한 호출 거부 및 동일 요청 재전송 |

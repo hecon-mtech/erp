@@ -98,6 +98,11 @@ class CatalogContract(FacilityServer):
         self.assertEqual([stay],[r['admissionId'] for r in stats])
         self.assertEqual(('complete','confirmed'),tuple(stats[0]['items'][k]['status'] for k in ('fall','plan')))
         self.assertEqual([],call('assessment.halfYearStatus',residentId=resident,year=2026,half=1)['rows'])
+        missing=call('assessment.halfYearStatus',residentId=resident,year=2026,half=2,missingOnly=True)['rows']
+        self.assertNotIn('fall',missing[0]['items'])
+        self.assertTrue(all(item['status']=='not_recorded' for item in missing[0]['items'].values()))
+        pressure=call('assessment.halfYearStatus',residentId=resident,year=2026,half=2,category='pressure_injury')['rows']
+        self.assertEqual({'pressure_injury'},set(pressure[0]['items']))
 
         meal = call('meal.record','meal_staff',admissionId=stay,meal='lunch',occurredAt=at('12:20'),
                     status='provided',actualDiet='다진식',actualHelp='부분 도움',intake='half')['mealId']
@@ -116,6 +121,9 @@ class CatalogContract(FacilityServer):
 
         dash=call('facility.dashboard','manager',date=date)
         self.assertTrue(dash)
+        before=call('admissions.get',admissionId=stay,at=at('07:59'))
+        self.assertEqual((stay,resident,'입소 시각 전'),(before['admissionId'],before['residentId'],before['status']))
+        self.assertEqual('입소 중',call('admissions.get',admissionId=stay,at=at('08:00'))['status'])
         history=call('residents.history',residentId=resident)
         self.assertTrue(history)
         evidence=call('admissionFiles.create','meal_staff',residentId=resident,kind='external',occurredOn=date,
@@ -128,6 +136,15 @@ class CatalogContract(FacilityServer):
         compared = call('meal.compare',groups=[group])['items']
         self.assertEqual([meal],[r['id'] for r in compared[0]['stays'][0]['records']])
 
+        def through(end,view='actual'):
+            scope={**group,'dates':{'mode':'until','to':end}}
+            return call('meal.compare',groups=[scope],view=view)
+        self.assertIsNone(through(at('12:19'))['items'][0]['date'])
+        self.assertEqual([meal],[r['id'] for r in through(at('12:20'))['items'][0]['stays'][0]['records']])
+        self.assertEqual(date,through(date)['items'][0]['date'])
+        self.assertFalse(through(at('12:19'),'eaters')['eaters'])
+        self.assertEqual(resident,through(at('12:20'),'eaters')['eaters'][0]['residentId'])
+
         call('meal.correct','meal_staff',mealId=meal,expectedRevision=1,
              actual=dict(status='provided',actualDiet='다진식',actualHelp='부분 도움',intake='half',observation='추가 관찰',performer='meal_staff'),
              reason='원본 관찰 추가',)
@@ -137,6 +154,7 @@ class CatalogContract(FacilityServer):
         selected=next(o for o in options if o['admissionId']==stay)
         call('meal.recordBatch','meal_staff',date=date,meal='lunch',entries=[dict(admissionId=stay,
              planItemId=selected['planItemId'],occurredAt=at('12:40'),status='not_provided',reason='추가 제공 거부')])
+        self.assertEqual([meal],[r['id'] for r in through(at('12:20'))['items'][0]['stays'][0]['records']])
         outing = call('outing.depart','meal_staff',admissionId=stay,kind='outing',departedAt=at('13:00'))['outingId']
         self.assertEqual('error',self.code('meal_staff','discharge',admissionId=stay,dischargedAt=at('18:00'),requestId='still-out')[1]['status'])
         self.assertEqual('error',self.code('meal_staff','outing.return',outingId=outing,returnedAt=at('12:59'),requestId='early-return')[1]['status'])

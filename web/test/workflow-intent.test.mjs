@@ -33,3 +33,21 @@ test('another session and a discarded review cannot resolve the saved token',()=
   conversation('a',token).discard();
   assert.equal(conversation('a',token).state,undefined);
 });
+
+test('changing the named subject drops bound IDs but keeps the requested date',()=>{
+  /** @type {import('../src/lib/server/workflow-intent.ts').Workflow} */
+  const prior={operation:'plan.create',fields:{name:'예시가람',residentId:1,admissionId:1,
+    assessmentIds:[7],effectiveFrom:'2026-11-14'},phase:'collecting',missing:[],refs:[]};
+  const allowed=['name','residentId','admissionId','effectiveFrom','assessmentIds'];
+  const changed=mergeIntent('plan.create',{name:'예시나래'},{mode:'continue'},prior,allowed,'예시나래로 변경');
+  assert.deepEqual(changed.command?.arguments,{name:'예시나래',effectiveFrom:'2026-11-14'});
+  const fresh=mergeIntent('plan.create',{name:'예시나래'},{mode:'new'},prior,allowed,'새로 작성');
+  assert.deepEqual(fresh.command?.arguments,{name:'예시나래'});
+});
+
+test('a new read about the same resident and day accepts a repeated model date',()=>{
+  /** @type {import('../src/lib/server/workflow-intent.ts').Workflow} */
+  const prior={operation:'plan.effective',fields:{admissionId:1,residentId:8,name:'예시가람',date:'2026-11-14'},phase:'complete',missing:[],refs:[]};
+  const result=mergeIntent('review.day',{date:'2026-11-14'},{mode:'new'},prior,['name','residentId','date'],'그분 같은 날의 하루 기록도');
+  assert.deepEqual(result.command?.arguments,{name:'예시가람',residentId:8,date:'2026-11-14'});
+});

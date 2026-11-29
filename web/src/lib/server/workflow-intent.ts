@@ -34,7 +34,7 @@ export function resultReferences(operation:string, result:unknown, input:Row):Re
 }
 
 export type IntentChange={
-  mode?:'new'|'continue';dateEvidence?:Record<string,string>;clear?:string[];references?:{field:string;position:number}[];
+  mode?:'new'|'continue';usePriorSubject?:boolean;usePriorConditions?:boolean;dateEvidence?:Record<string,string>;clear?:string[];references?:{field:string;position:number}[];
 };
 export function mergeIntent(operation:string,patch:Row,change:IntentChange,prior:Workflow|undefined,allowed:string[],utterance:string){
   const inherit=prior?.operation===operation && (change.mode==='continue'||(change.mode!=='new'&&prior.phase!=='complete'));
@@ -44,6 +44,36 @@ export function mergeIntent(operation:string,patch:Row,change:IntentChange,prior
     fields.menu=prior.fields.menu;
   if(operation==='workspace.list' && change.mode==='continue' && prior?.operation==='workspace.record' && prior.fields.menu===(patch.menu??fields.menu)){
     fields.from=prior.fields.date;fields.to=prior.fields.date;
+  }
+  const subjectChanged=(fields.name!=null && patch.name!=null && patch.name!==fields.name) ||
+    (fields.residentId!=null && patch.residentId!=null && patch.residentId!==fields.residentId) ||
+    (fields.admissionId!=null && patch.admissionId!=null && patch.admissionId!==fields.admissionId);
+  if(subjectChanged){
+    delete fields.name;
+    delete fields.residentId;
+    delete fields.admissionId;
+    for(const key of Object.keys(fields)){
+      if((/Ids?$/.test(key) && key!=='templateVersionId') || ['expectedRevision','expectedVersion','fingerprint','confirmed'].includes(key))
+        delete fields[key];
+    }
+  }
+  // Starting another business operation and referring to its predecessor's subject
+  // are independent decisions (e.g. “그분 같은 날의 하루 기록도”).
+  const linkedSubject=change.usePriorSubject??(change.mode==='continue'||/(?:그|이)\s*(?:분|어르신)|(?:같은|동일한|방금)\s*(?:수급자|대상자?)/.test(utterance));
+  const linkedConditions=change.usePriorConditions??(change.mode==='continue'||/(?:같은|동일한)\s*(?:날|날짜|기간|조건|기준일)|그\s*날/.test(utterance));
+  if(linkedSubject && prior && prior.operation!==operation &&
+     allowed.includes('name') && (allowed.includes('residentId')||allowed.includes('admissionId')) &&
+     !['name','residentId','admissionId'].some(k=>(patch[k]!=null && patch[k]!==prior.fields[k])||(change.clear??[]).includes(k)) &&
+     !change.references?.some(r=>['residentId','admissionId'].includes(r.field))){
+    for(const k of ['name','residentId','admissionId']){
+      if(allowed.includes(k)&&prior.fields[k]!=null)fields[k]=prior.fields[k];
+    }
+  }
+  if(linkedConditions && prior && prior.operation!==operation &&
+     catalog.find(op=>op.operation===operation)?.method==='GET'){
+    for(const k of ['date','from','to','year','half','month','meal','at']){
+      if(allowed.includes(k) && prior.fields[k]!=null)fields[k]=prior.fields[k];
+    }
   }
   delete fields.requestId;
   for(const field of change.clear??[]){
@@ -58,7 +88,10 @@ export function mergeIntent(operation:string,patch:Row,change:IntentChange,prior
       const evidence=change.dateEvidence?.[field];
       const writtenDays=Array.from(utterance.matchAll(/(\d{4})\s*(?:년\s*|[./-])(\d{1,2})\s*(?:월\s*|[./-])(\d{1,2})(?!\d)/g),
         m=>m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0'));
-      if(!writtenDays.includes(value.slice(0,10)) && fields[field]!==value.slice(0,10) && !utterance.includes(value.slice(0,10)) && !(evidence?.trim() && utterance.includes(evidence)))continue;
+      const today=new Date(Date.now()+9*3600_000).toISOString().slice(0,10);
+      const monthDays=Array.from(utterance.matchAll(/(?<!\d)(\d{1,2})월\s*(\d{1,2})일/g),
+        m=>today.slice(0,4)+'-'+m[1].padStart(2,'0')+'-'+m[2].padStart(2,'0'));
+      if(!(utterance.includes('오늘') && value.slice(0,10)===today) && !monthDays.includes(value.slice(0,10)) && !writtenDays.includes(value.slice(0,10)) && fields[field]!==value.slice(0,10) && !utterance.includes(value.slice(0,10)) && !(evidence?.trim() && utterance.includes(evidence)))continue;
     }
     if(/Id$/.test(field)||field==='expectedRevision'){
       const numbers:string[]=utterance.match(/(?<![0-9.-])[0-9]+(?![0-9.-])/g)??[];

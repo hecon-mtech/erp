@@ -3,6 +3,7 @@ export type ChatField = {
   label: string;
   type: 'text'|'date'|'datetime'|'time'|'month'|'number'|'integer'|'choice'|'boolean'|'object'|'array';
   options?: string[];
+  optional?: boolean;
   initial?: string;
 };
 

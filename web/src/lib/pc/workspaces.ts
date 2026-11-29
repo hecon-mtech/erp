@@ -1,7 +1,7 @@
 import clinical from './domains/clinical.ts';
 import operations from './domains/operations.ts';
 import administration from './domains/administration.ts';
-import catalog from './menu.json';
+import catalog from './menu.json' with {type:'json'};
 import type { WorkspaceDefinition } from './workspace-types.ts';
 
 export const workspaceDefinitions:WorkspaceDefinition[]=[...clinical,...operations,...administration];

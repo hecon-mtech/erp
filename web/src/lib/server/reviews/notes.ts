@@ -1,4 +1,6 @@
-export type Style='lines'|'grouped'|'paragraph';
+export const reviewLayouts=['lines','grouped','paragraph'] as const;
+export type Style=typeof reviewLayouts[number];
+export function isReviewLayout(value:unknown):value is Style{return reviewLayouts.some(style=>style===value);}
 type Fact={role:'관찰'|'조치'|'사유';value:string};
 export function noteFacts(source:{events:{values:Record<string,unknown>}[];meals:Record<string,unknown>[]}){
   const facts:Fact[]=[];
@@ -30,7 +32,7 @@ export async function suggestLayout(facts:Fact[],useModel:boolean,send:typeof fe
       if(response.ok){
         const data=await response.json();
         const value=data.output?.flatMap((m:{content?:{text?:string}[]})=>m.content??[]).find((p:{text?:string})=>p.text)?.text?.trim();
-        if(['lines','grouped','paragraph'].includes(value)){style=value;method='AI 배치';}
+        if(isReviewLayout(value)){style=value;method='AI 배치';}
       }
     }catch{ /* The confirmed source still supports local drafting. */ }
   }

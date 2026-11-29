@@ -2,7 +2,7 @@
 
 web에 독립 SvelteKit 프로젝트를 둡니다. docs/business에는 고용주의 원본 개발 명세서를 보관합니다. 명세서는 로컬에 보관하며 기본 Git 추적 대상에서 제외합니다.
 
-[원본 명세 기준 기능 구현 현황](docs/implementation-status.md)에서 구현된 DB·API·채팅과 메뉴별 남은 작업을 확인할 수 있습니다.
+[원본 명세 기준 기능 구현 현황](docs/implementation-status.md)에서 구현된 DB·API·채팅과 메뉴별 남은 작업을 확인할 수 있습니다. 직원이 사용할 메뉴별 질문과 입력 예시는 [직원용 업무·질문 안내](docs/staff-questions.md)에 정리했습니다.
 
 ## 실행
 Node.js 24.22 이상에서 web 디렉터리로 이동해 npm ci를 실행합니다. npm run dev로 실행한 뒤 ‘테스트 계정으로 로그인’을 누르면 개발용 직원 계정(staff@example.test)으로 접속합니다. Google 인증 정보를 입력할 필요가 없습니다. 운영 빌드에서 Google 로그인을 사용하려면 .env.example을 .env로 복사하고 Google 웹 클라이언트 식별자·비밀키, 등록된 콜백 주소와 허용할 직원 이메일을 지정합니다. 로컬 개발 주소는 http://localhost:5173 입니다. 운영은 HTTPS를 사용합니다. Google 계정 확인 후 승인된 직원만 8시간 세션을 얻습니다. 계정 제거 시 활성 세션도 폐기하는 운영 기능은 후속 범위입니다. npm run check, npm run build로 검증합니다.

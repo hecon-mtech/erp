@@ -1,6 +1,7 @@
 [
   {
     "operation": "register",
+    "intent": {"domain": "수급자", "action": "작성"},
     "description": "수급자 신규 등록 이름 생년월일",
     "requirement": "CF01",
     "method": "POST",
@@ -25,7 +26,8 @@
   },
   {
     "operation": "residents.list",
-    "description": "수급자 목록 이름 검색 입소 건 찾기 기준 시각 현황",
+    "intent": {"domain": "수급자", "action": "조회"},
+    "description": "등록 수급자 명단 열람 또는 이름 검색",
     "requirement": "BR-DASH-03",
     "method": "GET",
     "path": "/api/residents",
@@ -38,7 +40,8 @@
   },
   {
     "operation": "residents.get",
-    "description": "수급자 한 명 기준 시각 조회 당시 생활실 등급",
+    "intent": {"domain": "수급자", "action": "조회"},
+    "description": "특정 날짜 당시 수급자 한 명의 상태 스냅샷 (그날 적용된 인정등급과 생활실)",
     "requirement": "BR-DASH-03",
     "method": "GET",
     "path": "/api/residents/{residentId}",
@@ -54,6 +57,7 @@
   },
   {
     "operation": "admit",
+    "intent": {"domain": "입퇴소", "action": "작성"},
     "description": "수급자 실제 입소 재입소 처리",
     "requirement": "BR-ADM-02",
     "method": "POST",
@@ -73,6 +77,7 @@
   },
   {
     "operation": "discharge",
+    "intent": {"domain": "입퇴소", "action": "작성"},
     "description": "입소 건 실제 퇴소 처리",
     "requirement": "BR-DASH-03",
     "method": "POST",
@@ -92,6 +97,7 @@
   },
   {
     "operation": "changeGrade",
+    "intent": {"domain": "수급자", "action": "변경"},
     "description": "인정등급 변경 등록 유효기간",
     "requirement": "BR-ADM-01",
     "method": "POST",
@@ -115,6 +121,7 @@
   },
   {
     "operation": "moveRoom",
+    "intent": {"domain": "수급자", "action": "변경"},
     "description": "생활실 호실 이동 변경 배정 옮기기",
     "requirement": "BR-DASH-05",
     "method": "POST",
@@ -143,6 +150,7 @@
   },
   {
     "operation": "forms.list",
+    "intent": {"domain": "평가양식", "action": "조회"},
     "description": "평가도구 양식 목록 기초평가 욕구사정 결과평가 사례관리 후속평가 찾기",
     "requirement": "BR-PLAN-01",
     "method": "GET",
@@ -163,7 +171,8 @@
   },
   {
     "operation": "forms.get",
-    "description": "평가 양식 질문 필수 항목 직종 조회",
+    "intent": {"domain": "평가양식", "action": "조회"},
+    "description": "빈 평가 양식 번호(templateVersionId)의 설계 문항·필수 여부 열람",
     "requirement": "BR-PLAN-02",
     "method": "GET",
     "path": "/api/assessment-templates/{templateVersionId}",
@@ -185,7 +194,8 @@
   },
   {
     "operation": "assessment.list",
-    "description": "입소 건의 평가 목록 근거 찾기",
+    "intent": {"domain": "평가", "action": "조회"},
+    "description": "특정 입소 건에 이미 작성한 개별 평가들의 목록",
     "requirement": "BR-PLAN-03",
     "method": "GET",
     "path": "/api/admissions/{admissionId}/assessments",
@@ -204,6 +214,7 @@
   },
   {
     "operation": "assessment.create",
+    "intent": {"domain": "평가", "action": "작성"},
     "description": "기초평가 욕구사정 평가 초안 작성 시작",
     "requirement": "BR-PLAN-01",
     "method": "POST",
@@ -227,7 +238,8 @@
   },
   {
     "operation": "assessment.get",
-    "description": "평가 원본 및 직종별 미작성 필수 항목 조회",
+    "intent": {"domain": "평가", "action": "조회"},
+    "description": "작성 중인 평가 번호(assessmentId)의 실제 응답과 아직 답하지 않은 문항 조회",
     "requirement": "BR-PLAN-03",
     "method": "GET",
     "path": "/api/assessments/{assessmentId}",
@@ -245,6 +257,7 @@
   },
   {
     "operation": "assessment.answer",
+    "intent": {"domain": "평가", "action": "작성"},
     "description": "평가 응답 입력 저장 관찰 원점수 수정",
     "requirement": "BR-PLAN-02",
     "method": "PATCH",
@@ -288,6 +301,7 @@
   },
   {
     "operation": "assessment.complete",
+    "intent": {"domain": "평가", "action": "확정"},
     "description": "평가 작성 완료 확정",
     "requirement": "BR-PLAN-03",
     "method": "POST",
@@ -307,6 +321,7 @@
   },
   {
     "operation": "plan.create",
+    "intent": {"domain": "급여계획", "action": "작성"},
     "description": "초기 변경 급여제공계획 초안 작성 새 버전",
     "requirement": "BR-PLAN-04",
     "method": "POST",
@@ -330,6 +345,7 @@
   },
   {
     "operation": "plan.get",
+    "intent": {"domain": "급여계획", "action": "조회"},
     "description": "급여제공계획 원본 특정 버전 상세 조회",
     "requirement": "BR-PLAN-05",
     "method": "GET",
@@ -348,6 +364,7 @@
   },
   {
     "operation": "plan.edit",
+    "intent": {"domain": "급여계획", "action": "변경"},
     "description": "급여제공계획 서비스 계획 항목 도움 정도 초안 수정 저장",
     "requirement": "BR-PLAN-04",
     "method": "PATCH",
@@ -401,6 +418,7 @@
   },
   {
     "operation": "plan.confirm",
+    "intent": {"domain": "급여계획", "action": "확정"},
     "description": "급여제공계획 확정 적용 기간 검토",
     "requirement": "BR-PLAN-05",
     "method": "POST",
@@ -421,6 +439,7 @@
   },
   {
     "operation": "plan.effective",
+    "intent": {"domain": "급여계획", "action": "조회"},
     "description": "기준일 당시 유효한 급여제공계획 과거 조회",
     "requirement": "BR-PLAN-05",
     "method": "GET",
@@ -445,6 +464,7 @@
   },
   {
     "operation": "assessment.halfYearStatus",
+    "intent": {"domain": "평가", "action": "조회"},
     "description": "반기별 전체 기초평가 작성 현황 낙상 욕창 인지 욕구사정 결과평가 계획 설명 미작성 조회",
     "requirement": "CF01 · 1-2 · BR-PLAN-01~03",
     "method": "GET",
@@ -452,20 +472,23 @@
     "fields": {
       "year": "integer",
       "half": "integer",
-      "residentId": "integer"
+      "residentId": "integer",
+      "category": "string",
+      "missingOnly": "boolean"
     },
     "required": [
       "year",
       "half"
     ],
-    "details": "year는 네 자리 연도, half는 1(상반기) 또는 2(하반기). 입소 건마다 항목별 최신 상태·날짜·원본 경로. 설명 원본 기능은 준비 중입니다.",
+    "details": "year는 네 자리 연도, half는 1(상반기) 또는 2(하반기). 입소 건마다 항목별 최신 상태·날짜·원본 경로. 평가와 계획 전체 현황은 category를 생략합니다. 한 종류만 지정한 경우에만 category를 사용합니다. 욕창 항목은 category=pressure_injury. category 허용값은 fall, pressure_injury, cognition, needs, outcome, plan, explanation입니다. 아직 작성하지 않은 항목만 요청하면 missingOnly=true.",
     "permission": "care.read"
   },
   {
     "path": "/api/admissions/{admissionId}/meals",
     "requirement": "13~15절 BR-REC-01~04, BR-NOTE-01~03",
     "operation": "meal.list",
-    "description": "날짜별 식사 제공 기록 조회 점심 섭취량 확인",
+    "intent": {"domain": "식사", "action": "조회"},
+    "description": "식사 제공 원기록 목록 열람 (지정일 원장)",
     "method": "GET",
     "fields": {
       "admissionId": "integer",
@@ -482,6 +505,7 @@
     "path": "/api/admissions/{admissionId}/meals",
     "requirement": "13~15절 BR-REC-01~04, BR-NOTE-01~03",
     "operation": "meal.record",
+    "intent": {"domain": "식사", "action": "작성"},
     "description": "식사 제공 수행 기록 아침 점심 저녁 간식 섭취량 거부 미제공 입력",
     "method": "POST",
     "fields": {
@@ -512,7 +536,8 @@
   },
   {
     "operation": "meal.compare",
-    "description": "수급자 끼니별 식사 계획과 실제 제공 기록 비교",
+    "intent": {"domain": "식사", "action": "조회"},
+    "description": "어르신이 무엇을 얼마나 드셨는지, 식사 여부·계획·실제 섭취량을 대상·기간·끼니별 조회 또는 비교",
     "requirement": "BR-NOTE-01 · TC06",
     "method": "POST",
     "path": "/api/meal-comparison",
@@ -527,7 +552,7 @@
     },
     "required": [],
     "permission": "care.read",
-    "details": "groups 안에서만 대상·날짜·끼니 조합. 예: {\"groups\":[{\"residents\":[{\"name\":\"예시가람\"}],\"dates\":{\"mode\":\"dates\",\"values\":[\"2026-11-14\"]},\"meals\":[\"lunch\"]}],\"view\":\"compare\"}. residentId 선택 가능. dates.mode: dates / range(from,to) / recorded(실제 기록일 전체). view: actual / plan / compare. nextPage를 page로 전달. unresolved.kind는 ambiguous(동명이인), similar(유사 이름), missing(후보 없음). 직원 확인 후 groupIndex/personIndex의 대상에 선택한 후보의 등록 이름과 residentId를 함께 넣어 재조회. 기존 name,date,meal 단건도 지원. 전체 대상은 그룹에 all:true, residents:[]를 지정. view:eaters는 해당 기간·끼니에 실제 양의 섭취가 기록된 사람을 중복 제거해 반환.",
+    "details": "groups 안에서만 대상·날짜·끼니 조합. 예: {\"groups\":[{\"residents\":[{\"name\":\"예시가람\"}],\"dates\":{\"mode\":\"dates\",\"values\":[\"2026-11-14\"]},\"meals\":[\"lunch\"]}],\"view\":\"compare\"}. residentId 선택 가능. dates.mode: dates / range(from,to) / until(to: 종료일 또는 시간대 포함 ISO 시각, 시작일 없이 실제 기록이 있는 날만, 경계 포함) / recorded(실제 기록일 전체). view: actual / plan / compare. nextPage를 page로 전달. unresolved.kind는 ambiguous(동명이인), similar(유사 이름), missing(후보 없음). 직원 확인 후 groupIndex/personIndex의 대상에 선택한 후보의 등록 이름과 residentId를 함께 넣어 재조회. 기존 name,date,meal 단건도 지원. 전체 대상은 그룹에 all:true, residents:[]를 지정. view:eaters는 해당 기간·끼니에 실제 양의 섭취가 기록된 사람을 중복 제거해 반환.",
     "legacyMethods": [
       "GET"
     ],
@@ -575,6 +600,7 @@
   },
   {
     "operation": "admissions.monthlyStatistics",
+    "intent": {"domain": "입퇴소", "action": "조회"},
     "description": "연도별 월간 입소 건수, 퇴소 건수와 월말 재원 인원",
     "requirement": "CF01 · 1-10",
     "method": "GET",
@@ -590,6 +616,7 @@
   },
   {
     "operation": "outing.depart",
+    "intent": {"domain": "외출", "action": "작성"},
     "description": "입소자의 외출·외박 출발 기록",
     "requirement": "CF01 · 1-5",
     "method": "POST",
@@ -611,6 +638,7 @@
   },
   {
     "operation": "outing.return",
+    "intent": {"domain": "외출", "action": "작성"},
     "description": "외출·외박 복귀 시각 기록",
     "requirement": "CF01 · 1-5",
     "method": "POST",
@@ -630,6 +658,7 @@
   },
   {
     "operation": "outing.list",
+    "intent": {"domain": "외출", "action": "조회"},
     "description": "해당 날짜와 겹치는 외출·외박 내역 조회",
     "requirement": "CF01 · 1-9",
     "method": "GET",
@@ -645,6 +674,7 @@
   },
   {
     "operation": "consultation.list",
+    "intent": {"domain": "상담", "action": "조회"},
     "description": "상담일 기준 수급자·보호자 상담 내용과 후속 조치 조회",
     "requirement": "CF01 · 1-4",
     "method": "GET",
@@ -660,6 +690,7 @@
   },
   {
     "operation": "consultation.record",
+    "intent": {"domain": "상담", "action": "작성"},
     "description": "수급자 또는 보호자 상담 기록 작성",
     "requirement": "CF01 · 1-4",
     "method": "POST",
@@ -684,7 +715,8 @@
   },
   {
     "operation": "workspace.schema",
-    "description": "메뉴 검색 후 입력 문항과 대상 종류, 조회 원기록 메뉴를 확인합니다.",
+    "intent": {"domain": "PC메뉴", "action": "조회"},
+    "description": "시설 PC 메뉴 찾기 및 선택한 업무의 입력 양식·필수 필드 조회",
     "requirement": "CF01~CF11",
     "method": "GET",
     "path": "/api/pc-workspaces",
@@ -697,6 +729,7 @@
   },
   {
     "operation": "workspace.list",
+    "intent": {"domain": "PC메뉴", "action": "조회"},
     "description": "원본 PC 메뉴별 날짜 범위의 기록·집계 결과 조회",
     "requirement": "CF01~CF11",
     "method": "GET",
@@ -718,6 +751,7 @@
   },
   {
     "operation": "workspace.record",
+    "intent": {"domain": "PC메뉴", "action": "작성"},
     "description": "원본 PC 메뉴에 검토한 업무 원기록 저장",
     "requirement": "CF01~CF11",
     "method": "POST",
@@ -741,8 +775,26 @@
     "permission": "workspace.access"
   },
   {
+    "operation": "admissions.get",
+    "intent": {"domain": "입퇴소", "action": "조회"},
+    "description": "입소 건 번호로 실제 입소 기록과 수급자 조회",
+    "requirement": "CF01 · 1-1",
+    "method": "GET",
+    "path": "/api/admissions/{admissionId}",
+    "fields": {
+      "admissionId": "integer",
+      "at": "string"
+    },
+    "required": [
+      "admissionId"
+    ],
+    "permission": "care.read",
+    "details": "입소번호·입소 건 번호는 admissionId입니다. 수급자 번호를 요구하지 않습니다. 기준 시각 전후 관계와 무관하게 저장된 건을 반환합니다."
+  },
+  {
     "operation": "residents.history",
-    "description": "수급자의 전체 실제 입퇴소·등급·생활실 이력 조회",
+    "intent": {"domain": "수급자", "action": "조회"},
+    "description": "수급자별 여러 시점의 입퇴소·등급·생활실 변경 이력 전체 목록",
     "requirement": "CF01 · 1-1 · BR-ADM-01~04 · BR-PLAN-05",
     "method": "GET",
     "path": "/api/residents/{residentId}/history",
@@ -753,10 +805,11 @@
       "residentId"
     ],
     "permission": "care.read",
-    "details": ""
+    "details": "수급자 번호로 전체 이력을 찾습니다. 입소 번호로 한 건을 조회할 때는 admissions.get을 사용합니다."
   },
   {
     "operation": "admissionFiles.list",
+    "intent": {"domain": "입소서류", "action": "조회"},
     "description": "수급자 문서·계약·외부 접수·확정 계획 설명 이력",
     "requirement": "CF01 · 1-1 · BR-ADM-01~04 · BR-PLAN-05",
     "method": "GET",
@@ -772,7 +825,8 @@
   },
   {
     "operation": "admissionFiles.create",
-    "description": "입소 확인·보호자·계약·계획 설명·외부 제출 문서 생성",
+    "intent": {"domain": "입소서류", "action": "작성"},
+    "description": "수급자별 신규 입소·계약·계획 설명·제출 증빙 문서 등록",
     "requirement": "CF01 · 1-1 · BR-ADM-01~04 · BR-PLAN-05",
     "method": "POST",
     "path": "/api/residents/{residentId}/files",
@@ -801,7 +855,8 @@
   },
   {
     "operation": "admissionFiles.advance",
-    "description": "계약 설명 서명 확정, 계획 동의 또는 기관 제출 접수·반려 단계 처리",
+    "intent": {"domain": "입소서류", "action": "작성"},
+    "description": "이미 등록된 입소 증빙 서류 번호의 진행 단계 변경·서명·접수",
     "requirement": "CF01 · 1-1 · BR-ADM-01~04 · BR-PLAN-05",
     "method": "POST",
     "path": "/api/admission-files/{fileId}/events",
@@ -827,7 +882,8 @@
   },
   {
     "operation": "facility.dashboard",
-    "description": "기준일 입소·외출·방문객 현황 조회",
+    "intent": {"domain": "시설현황", "action": "조회"},
+    "description": "시설 전체 현재 재원·시설 내 인원·외출 중 인원·방문객 수 집계 및 상세",
     "requirement": "NEW-DASH",
     "method": "GET",
     "path": "/api/facility-dashboard",
@@ -844,6 +900,7 @@
   },
   {
     "operation": "review.day",
+    "intent": {"domain": "제공기록검토", "action": "조회"},
     "description": "하루 원기록·사실 기반 문장 초안과 변경 여부 조회",
     "requirement": "BR-REC · BR-AI · BR-MON · BR-OUT",
     "method": "GET",
@@ -861,7 +918,8 @@
   },
   {
     "operation": "review.confirmDay",
-    "description": "하루 원기록 검토 및 확인 차수 보존",
+    "intent": {"domain": "제공기록검토", "action": "확정"},
+    "description": "수급자와 업무일로 지정한 당일 제공 기록의 검토 차수 확정",
     "requirement": "BR-REC · BR-AI · BR-MON · BR-OUT",
     "method": "POST",
     "path": "/api/care-review/day",
@@ -890,6 +948,7 @@
   },
   {
     "operation": "review.month",
+    "intent": {"domain": "제공기록검토", "action": "조회"},
     "description": "월중 입소일별 미확인·변경 기록과 출력 차수 조회",
     "requirement": "BR-REC · BR-AI · BR-MON · BR-OUT",
     "method": "GET",
@@ -907,6 +966,7 @@
   },
   {
     "operation": "review.closeMonth",
+    "intent": {"domain": "제공기록검토", "action": "확정"},
     "description": "검토한 월간 시설용 기록 확정본 생성",
     "requirement": "BR-REC · BR-AI · BR-MON · BR-OUT",
     "method": "POST",
@@ -931,6 +991,7 @@
   },
   {
     "operation": "review.archive",
+    "intent": {"domain": "제공기록검토", "action": "조회"},
     "description": "고정한 월간 출력본과 수령 증빙 조회",
     "requirement": "BR-REC · BR-AI · BR-MON · BR-OUT",
     "method": "GET",
@@ -946,7 +1007,8 @@
   },
   {
     "operation": "review.delivery",
-    "description": "월간 출력본 직접 수령 확인 기록",
+    "intent": {"domain": "제공기록검토", "action": "작성"},
+    "description": "보관한 월간 출력본을 보호자가 수령·교부받은 증빙 기록",
     "requirement": "BR-REC · BR-AI · BR-MON · BR-OUT",
     "method": "POST",
     "path": "/api/care-review/archive",
@@ -970,6 +1032,7 @@
   },
   {
     "operation": "case.candidates",
+    "intent": {"domain": "사례", "action": "조회"},
     "description": "지정한 관찰 기간과 최소 반복 횟수로 식사 기록과 계획을 대조해 사례 후보 근거 조회",
     "requirement": "BR-CASE-01~03",
     "method": "GET",
@@ -990,7 +1053,8 @@
   },
   {
     "operation": "migration.preview",
-    "description": "원본 키를 유지해 시설 자료 시험 이전·오류·예정 건수 대사",
+    "intent": {"domain": "자료이전", "action": "작성"},
+    "description": "반영 전 가져올 자료의 행별 유효성·오류를 검사하고 시험 이전 작업 생성",
     "requirement": "BR-INT-02",
     "method": "POST",
     "path": "/api/resident-imports",
@@ -1010,7 +1074,8 @@
   },
   {
     "operation": "migration.get",
-    "description": "시설 자료 이전 배치의 행별 오류·원본 키 연결과 실제 건수 조회",
+    "intent": {"domain": "자료이전", "action": "조회"},
+    "description": "자료 이전 작업 번호에 해당하는 기존 배치 대사 결과 조회",
     "requirement": "BR-INT-02",
     "method": "GET",
     "path": "/api/resident-imports/{batchId}",
@@ -1025,7 +1090,8 @@
   },
   {
     "operation": "migration.confirm",
-    "description": "검토된 시설 자료 시험 이전 내역을 재검증하고 확정",
+    "intent": {"domain": "자료이전", "action": "확정"},
+    "description": "이전 작업 번호(batchId)로 특정한 자료 이관 작업 확정 및 실제 반영",
     "requirement": "BR-INT-02",
     "method": "POST",
     "path": "/api/resident-imports/{batchId}/confirm",
@@ -1042,6 +1108,7 @@
   },
   {
     "operation": "admission.schedule",
+    "intent": {"domain": "입퇴소", "action": "작성"},
     "description": "입소·퇴소 예정 등록 및 취소",
     "requirement": "NEW-DASH · BR-DASH",
     "method": "POST",
@@ -1067,6 +1134,7 @@
   },
   {
     "operation": "workspace.correct",
+    "intent": {"domain": "PC메뉴", "action": "변경"},
     "description": "요양·간호 원기록의 사유 있는 정정",
     "requirement": "BR-COM-03 · BR-REC",
     "method": "POST",
@@ -1093,7 +1161,8 @@
   },
   {
     "operation": "workspace.corrections",
-    "description": "원기록 차수 및 이전·정정값, 기록자와 사유 조회",
+    "intent": {"domain": "PC메뉴", "action": "조회"},
+    "description": "선택한 PC 원기록의 값이 어떻게 바뀌었는지 변경 내역과 차수 조회",
     "requirement": "BR-COM-03 · BR-REC",
     "method": "GET",
     "path": "/api/pc-workspaces/{menu}/records/{recordId}/corrections",
@@ -1110,6 +1179,7 @@
   },
   {
     "operation": "review.noteDraft",
+    "intent": {"domain": "제공기록검토", "action": "조회"},
     "description": "확인할 원기록의 관찰·조치·사유로 특이사항 초안 작성",
     "requirement": "BR-AI-01~02",
     "method": "GET",
@@ -1128,7 +1198,8 @@
   },
   {
     "operation": "family.shareIssue",
-    "description": "승인된 보호자 연결 및 확정 월간 문서의 제한 공개 링크 발급",
+    "intent": {"domain": "보호자공유", "action": "작성"},
+    "description": "보호자에게 온라인 열람을 허용하는 새 공개 링크 발급",
     "requirement": "BR-COM-01 · CF10 10-2/10-6",
     "method": "POST",
     "path": "/api/family-shares",
@@ -1157,6 +1228,7 @@
   },
   {
     "operation": "family.shareRevoke",
+    "intent": {"domain": "보호자공유", "action": "회수"},
     "description": "특정 보호자 문서 링크 즉시 회수",
     "requirement": "BR-COM-01 · CF10 10-6",
     "method": "POST",
@@ -1176,6 +1248,7 @@
   },
   {
     "operation": "forms.install",
+    "intent": {"domain": "평가양식", "action": "작성"},
     "description": "시설이 승인한 평가 양식과 문항을 새 버전으로 등록·개정",
     "requirement": "BR-PLAN-01~03 · D03",
     "method": "POST",
@@ -1206,6 +1279,13 @@
       "requestId"
     ],
     "permission": "forms.install",
+    "chat": {
+      "choiceLabels": {
+        "type": {"basic":"기초평가","needs":"욕구사정","outcome":"결과평가","case_followup":"사례후속평가"},
+        "category": {"fall":"낙상","pressure_injury":"욕창","cognition":"인지"}
+      },
+      "requiredWhen": [{"field":"category","when":"type","equals":"basic"}]
+    },
     "details": "type: basic/needs/outcome/case_followup. basic category: fall/pressure_injury/cognition. items는 itemCode,domain,prompt,valueType(text/number/boolean),requiredRole,required(boolean). 승인된 원본을 사용하며 신규 expectedPreviousVersion=0.",
     "minimums": {
       "expectedPreviousVersion": 0
@@ -1213,7 +1293,8 @@
   },
   {
     "operation": "meal.batchOptions",
-    "description": "끼니별 통합 입력 대상과 유효 식사 계획, 이미 작성한 실적 조회",
+    "intent": {"domain": "식사", "action": "조회"},
+    "description": "통합 입력 준비용 대상 수급자와 해당 끼니의 계획 조회",
     "requirement": "CF02 · 2-1-1 · BR-REC-01~03",
     "method": "GET",
     "path": "/api/meal-batch",
@@ -1230,6 +1311,7 @@
   },
   {
     "operation": "meal.recordBatch",
+    "intent": {"domain": "식사", "action": "작성"},
     "description": "선택한 여러 수급자의 끼니별 식사 실적 일괄 저장",
     "requirement": "CF02 · 2-1-1 · BR-REC-01~03",
     "method": "POST",
@@ -1247,11 +1329,13 @@
       "requestId"
     ],
     "permission": "meal.write",
+    "chat": {"requiredItemFields": {"entries": ["admissionId", "planItemId", "occurredAt", "status"]}},
     "details": "meal은 breakfast/lunch/dinner/snack. 각 entries에는 입소 admissionId, 계획 항목 planItemId, occurredAt, status를 명시. 제공 시 actualDiet/actualHelp/intake, 미제공·대상 아님은 reason 필수. 선택된 건만 한 번에 저장. 대리 입력 시 각 항목에 performer와 proxyReason을 지정합니다."
   },
   {
     "operation": "meal.corrections",
-    "description": "식사 원기록, 실제 수행자와 입력자, 정정 사유·전후값·차수 조회",
+    "intent": {"domain": "식사", "action": "조회"},
+    "description": "식사 기록 한 건의 정정 전후값·변경 사유·수정 차수 조회",
     "requirement": "BR-COM-02~03 · BR-REC-03 · 2-1-1",
     "method": "GET",
     "path": "/api/meals/{mealId}/corrections",
@@ -1266,6 +1350,7 @@
   },
   {
     "operation": "meal.correct",
+    "intent": {"domain": "식사", "action": "변경"},
     "description": "식사 실제값과 수행 직원을 사유와 함께 새 차수로 정정",
     "requirement": "BR-COM-02~03 · BR-REC-03 · 2-1-1",
     "method": "POST",
