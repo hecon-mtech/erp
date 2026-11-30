@@ -4,7 +4,7 @@ const network=globalThis.fetch;
 globalThis.fetch=async function(/** @type {RequestInfo | URL} */ url,/** @type {RequestInit | undefined} */ init){
   if(String(url)!=='https://api.openai.com/v1/responses')return network(url,init);
   const prompt=JSON.parse(String(init?.body));
-  const last=prompt.input.at(-1).content;
+  const last=prompt.input.findLast((/** @type {{role:string}} */ m)=>m.role==='user').content;
   if(prompt.stream){
     const frames=['식사 계획과 ', '실제 섭취 기록 중 무엇을 볼까요?'].map(delta=>({type:'response.output_text.delta',delta}));
     return new Response([...frames,{type:'response.completed'}].map(f=>'data: '+JSON.stringify(f)+'\n\n').join(''));
@@ -49,13 +49,23 @@ globalThis.fetch=async function(/** @type {RequestInfo | URL} */ url,/** @type {
   }else{
     fn='care_workspace_record';args=last==='점검 결과 정상. 비상구 확인.'?{menu:'6-2',change:{mode:'continue'}}:{menu:'6-2',date:'2026-11-14'};
   }
-  if(prompt.tools[0].name==='structure_intent'){
-    const route=catalog.find(op=>'care_'+op.operation.replaceAll('.','_')===fn || (fn==='answer_pending' && op.operation==='moveRoom') || (fn==='compare_meal' && op.operation==='meal.compare'));
-    const flow=fn==='answer_pending'||last==='점검 결과 정상. 비상구 확인.'?'continue':'new';
-    args={flow,objective:route?[route.intent.action,route.intent.domain,route.description].join(' · '):null,domain:route?.intent.domain??(fn==='answer_pending'?'수급자':'식사'),
-      action:route?.intent.action??(fn==='answer_pending'?'변경':'조회'),menu:args.menu??null,conditions:[]};
-    if(last==='예시가람의 11월 14일 점심은?')args={...args,purpose:'ambiguous',objective:null};
-    fn='structure_intent';
-  }else if(!prompt.tools.some((/** @type {{name:string}} */ t)=>t.name===fn))throw Error('unexpected candidate '+fn);
-  return Response.json({output:[{type:'function_call',name:fn,arguments:JSON.stringify(args)}]});
+  if(!extraction){
+    if(prompt.tools.map((/** @type {{name:string}} */ t)=>t.name).join(',')!=='search,execute')throw Error('unexpected tool exposure');
+    if(JSON.stringify(prompt).includes(privateMenu))throw Error('unauthorized menu exposed');
+    const route=catalog.find(op=>'care_'+op.operation.replaceAll('.','_')===fn);
+    if(prompt.tool_choice?.name==='search'){
+      const envelope=JSON.stringify([prompt.tools,prompt.instructions]);
+      if(catalog.some(op=>envelope.includes(op.description)))throw Error('business catalog leaked into initial request');
+      args={purpose:last==='예시가람의 11월 14일 점심은?'?'ambiguous':'identified',action:last==='예시가람의 11월 14일 점심은?'?'미정':route?.intent.action??'조회',query:[last,route?.description,args.menu].filter(Boolean).join(' ')};fn='search';
+    }else{
+      if(last==='예시가람의 11월 14일 점심은?'){fn='ask_staff';args={fields:['operation'],message:'어떤 결과를 원하세요?'};}
+      const found=JSON.parse(prompt.input.at(-1).output);
+      if(last==='검색 범위 검수'){
+        fn='care_migration_confirm';
+        if(found.some((/** @type {{name:string}} */ t)=>t.name===fn))throw Error('unexpected unauthorized search result');
+      }else if(!found.some((/** @type {{name:string}} */ t)=>t.name===fn))throw Error('expected discovery hit '+fn);
+      args={name:fn,arguments:args};fn='execute';
+    }
+  }
+  return Response.json({output:[{type:'function_call',call_id:'call_fixture',name:fn,arguments:JSON.stringify(args)}]});
 };

@@ -45,7 +45,7 @@
     messages.push({role:'user',content:value.trim()});
     input='';follow=true;void scrollToLatest();
     try{
-      const res=await fetch('/api/meal-chat',{method:'POST',headers:{'content-type':'application/json',accept:'application/x-ndjson'},body:JSON.stringify(payload)});
+      const res=await fetch('/api/chat',{method:'POST',headers:{'content-type':'application/json',accept:'application/x-ndjson'},body:JSON.stringify(payload)});
       if(!res.ok||!res.body)throw new Error('응답을 받지 못했습니다.');
       let finished=false;
       for await(const line of readLines(res.body)){

@@ -16,7 +16,7 @@ export function authorize(event: RequestEvent) {
   if (!staff) throw new CareError(401, 'login_required', '직원 로그인이 필요합니다.');
   const route = event.route.id;
   if (route === codeModeRoute && event.request.method === 'POST') return { staff, operation: null };
-  if (route === '/api/meal-chat' && event.request.method === 'POST') {
+  if ((route === '/api/chat' || route === '/api/meal-chat') && event.request.method === 'POST') {
     const grants=permissionSet(staff.id);
     if(!grants.size)throw new CareError(403,'permission_denied','등록된 업무 권한이 없습니다.');
     return { staff, operation: null };

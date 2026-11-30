@@ -15,11 +15,22 @@ class WorkspaceChat(FacilityServer):
         cls.db.execute("DELETE FROM staff_role WHERE staff_id='manager'")
         cls.db.execute("INSERT INTO staff_role VALUES ('manager','pc_operations')")
 
+    def test_legacy_chat_route(self):
+        body=dict(history=[dict(role='user',content='메뉴 목록')])
+        for path in ['/api/chat','/api/meal-chat']:
+            status,reply=self.http('manager',path,'POST',body)
+            self.assertEqual((200,'workspace.schema','success'),(status,reply['operation'],reply['status']))
+
+    def test_execute_requires_current_search_hit(self):
+        status,reply=self.http('manager','/api/chat','POST',dict(history=[dict(role='user',content='검색 범위 검수')]))
+        self.assertEqual(502,status)
+        self.assertEqual('model_response',reply['error']['code'])
+
     def test_chat(self):
         history=[]
         def ask(msg,previous=None):
             history.append(dict(role='user',content=msg))
-            _,result=self.http('manager','/api/meal-chat','POST',dict(history=history,continuation=previous))
+            _,result=self.http('manager','/api/chat','POST',dict(history=history,continuation=previous))
             history.append(dict(role='assistant',content=result['message']))
             return result
         menus=ask('메뉴 목록')
@@ -39,21 +50,21 @@ class WorkspaceChat(FacilityServer):
         self.assertIn('점검 항목 · 비상구',verified['message'])
         self.assertEqual(0,self.db.execute("SELECT count(*) FROM pc_record").fetchone()[0])
         pending=verified['result']['continuation']
-        _,saved=self.http('manager','/api/meal-chat','POST',dict(action='confirm',continuation=pending))
+        _,saved=self.http('manager','/api/chat','POST',dict(action='confirm',continuation=pending))
         self.assertEqual('success',saved['status'])
         result=ask('방금 업무 다시 조회',saved['result']['continuation'])
         self.assertEqual('success',result['status'],result)
         self.assertIn('점검 내용 · 비상구 확인',str(result['result']['table']))
         self.db.execute("DELETE FROM staff_role WHERE staff_id='manager'")
         self.db.execute("INSERT INTO staff_role VALUES ('manager','pc_operations_viewer')")
-        status,_=self.http('manager','/api/meal-chat','POST',dict(action='confirm',continuation=pending))
+        status,_=self.http('manager','/api/chat','POST',dict(action='confirm',continuation=pending))
         self.assertEqual(403,status)
         self.assertEqual(1,self.db.execute("SELECT count(*) FROM pc_record").fetchone()[0])
 
     def test_required_field_forms_and_temporal_replies(self):
         self.db.executemany("INSERT INTO staff_role VALUES ('editor',?)",[('admissions_clerk',),('pc_family_viewer',)])
         def send(**body):
-            return self.http('editor','/api/meal-chat','POST',body)[1]
+            return self.http('editor','/api/chat','POST',body)[1]
         def ask(text,previous=None):
             return send(history=[dict(role='user',content=text)],continuation=previous)
         def token(reply): return reply['result']['continuation']
@@ -92,7 +103,7 @@ class WorkspaceChat(FacilityServer):
         self.db.executemany("INSERT INTO staff_role VALUES (?,?)",[(actor,'admissions_clerk'),(actor,'pc_family_viewer')])
         person=self.http(actor,'/api/residents','POST',dict(name='입소검수',birthDate='1940-01-01',requestId='pending-person'))[1]['residentId']
         def chat(**body):
-            status,result=self.http(actor,'/api/meal-chat','POST',body)
+            status,result=self.http(actor,'/api/chat','POST',body)
             self.assertEqual(200,status,result)
             return result
         def ask(text,token=None):
@@ -117,7 +128,7 @@ class WorkspaceChat(FacilityServer):
         actor='reader'
         self.db.execute("INSERT INTO staff_role VALUES (?, 'admissions_clerk')",(actor,))
         def turn(message,continuation=None):
-            status,result=self.http(actor,'/api/meal-chat','POST',dict(history=[dict(role='user',content=message)],continuation=continuation))
+            status,result=self.http(actor,'/api/chat','POST',dict(history=[dict(role='user',content=message)],continuation=continuation))
             self.assertEqual(status,200,result)
             return result
         room=turn('예시가람 병실 배정하자')
@@ -127,14 +138,14 @@ class WorkspaceChat(FacilityServer):
         review=turn('지금',clock['result']['continuation'])
         self.assertEqual(['confirmation'],review['requiredFields'])
         self.assertIn('예시가람 어르신 · 204호',review['message'])
-        status,saved=self.http(actor,'/api/meal-chat','POST',dict(action='confirm',continuation=review['result']['continuation']))
+        status,saved=self.http(actor,'/api/chat','POST',dict(action='confirm',continuation=review['result']['continuation']))
         self.assertEqual((200,'success'),(status,saved['status']),saved)
         self.assertEqual(('204호',),self.db.execute('SELECT room_name FROM room_assignment WHERE admission_id=1 ORDER BY effective_at DESC LIMIT 1').fetchone())
 
     def test_shared_subject_condition_and_partial_inputs(self):
         actor='assessor'
         def send(msg,previous=None):
-            status,result=self.http(actor,'/api/meal-chat','POST',dict(history=[dict(role='user',content=msg)],continuation=previous))
+            status,result=self.http(actor,'/api/chat','POST',dict(history=[dict(role='user',content=msg)],continuation=previous))
             self.assertEqual(200,status,result)
             return result
         meal=send('예시가람 식사 기록 조회')
@@ -150,7 +161,7 @@ class WorkspaceChat(FacilityServer):
         review=send('지금',note['result']['continuation'])
         self.assertEqual(['confirmation'],review['requiredFields'])
         self.assertIn('생활 안내',review['message'])
-        status,saved=self.http(actor,'/api/meal-chat','POST',dict(action='confirm',continuation=review['result']['continuation']))
+        status,saved=self.http(actor,'/api/chat','POST',dict(action='confirm',continuation=review['result']['continuation']))
         self.assertEqual((200,'success'),(status,saved['status']),saved)
         self.assertEqual((1,'생활 안내'),self.db.execute('SELECT resident_id,summary FROM consultation ORDER BY id DESC LIMIT 1').fetchone())
         self.db.execute("INSERT INTO resident(name,birth_date) VALUES ('예시가람','1959-01-02')")
@@ -167,7 +178,7 @@ class WorkspaceChat(FacilityServer):
         headers={'accept':'application/x-ndjson','content-type':'application/json','origin':self.url,
                  'cookie':'session='+self.sessions['manager']}
         body={'history':[{'role':'user','content':'예시가람의 11월 14일 점심은?'}]}
-        req=request.Request(self.url+'/api/meal-chat',headers=headers,data=json.dumps(body).encode())
+        req=request.Request(self.url+'/api/chat',headers=headers,data=json.dumps(body).encode())
         with request.urlopen(req,timeout=10) as res:
             frames=[json.loads(line) for line in res]
         self.assertEqual('status',frames[0]['kind'])
@@ -181,7 +192,7 @@ class WorkspaceChat(FacilityServer):
 
     def test_meal_end_without_start(self):
         def ask(text,token=None):
-            status,r=self.http('reader','/api/meal-chat','POST',dict(history=[dict(role='user',content=text)],continuation=token))
+            status,r=self.http('reader','/api/chat','POST',dict(history=[dict(role='user',content=text)],continuation=token))
             self.assertEqual(200,status,r)
             return r
         draft=ask('예시가람 어르신 점심은 드셨나요?')

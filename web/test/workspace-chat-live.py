@@ -9,7 +9,7 @@ from authorization import FacilityServer
 @unittest.skipUnless(os.environ.get('MTECH_TEST_LIVE_CHAT')=='1','live model opt-in required')
 class LiveChat(FacilityServer):
     def turn(self,data,actor='manager'):
-        req=request.Request(self.url+'/api/meal-chat',data=json.dumps(data).encode(),method='POST',headers={
+        req=request.Request(self.url+'/api/chat',data=json.dumps(data).encode(),method='POST',headers={
             'cookie':'session='+self.sessions[actor],'content-type':'application/json','origin':self.url})
         try:
             with request.urlopen(req,timeout=100) as response:return json.load(response)

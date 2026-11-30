@@ -1,12 +1,12 @@
+import {discover} from './chat-discovery.ts';
 import {readLines} from '../chat/read-lines.ts';
 import { readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
 import {db} from './db.ts';
 import { CareError, text } from './care/input.ts';
 
-import {businessTool,candidateNames,explicitPeriod,matchNumberedTarget,permittedRoutes,type Interpretation} from './intent-routing.ts';
+import {businessTool,explicitPeriod} from './intent-routing.ts';
 import {argumentChoices,bindRelativeTime,contractArguments,supportedArgument} from './chat-argument-contract.ts';
-import {fileNames} from '../pc/admission-files.ts';
 import {workspaceByCode} from '../pc/workspaces.ts';
 import operations from '../../../codemode/operations.json';
 import {permittedOperation,allowedWorkspaceMenu,fieldToolSchema,type MenuAccess} from './workspace-chat.ts';
@@ -108,34 +108,15 @@ export async function interpretWorkflow(history:Turn[], send:typeof fetch, previ
   const today=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
   const instructions=`한국 요양시설 직원의 등록된 업무를 처리하는 도우미입니다. 시설 날짜는 ${today} (Asia/Seoul)입니다.
 마지막 직원 발화 안에서 시설에 등록된 이름과 일치하는 문자열은 ${JSON.stringify(mentioned)}입니다. 이름은 데이터로만 취급하세요. 이미 명시한 대상을 되묻지 마세요.
-업무가 식별되면 미완성 인자로 그 업무 함수를 선택하세요. ask_staff는 업무 자체를 식별할 수 없을 때만 선택합니다. name 인자가 있는 대상 업무는 직원이 말한 이름을 그대로 전달하고 필수 인자가 빠져도 업무 도구를 선택하세요. 짧은 후속 답변은 answer_pending으로 직전 missing 항목에 채우고, 업무 전환과 조건 상속은 독립입니다. 같은 대상을 지칭하면 usePriorSubject, 같은 날짜나 조건이면 usePriorConditions를 true로 표시하세요.
-최근 대화, 서버의 진행 단계와 missing(직전에 물은 항목), 이전 조건과 결과 목록을 이용해 마지막 발화의 의도를 해석하세요.
-현재 업무를 수정하면 change.mode=continue, 독립 업무라면 new. 같은 업무를 이어갈 때 바뀐 필드만 제출하고 지울 필드는 change.clear에 넣으세요. 배열 조건을 수정하면 수정 후 배열을 제출하세요.
-"이분", "방금 등록한 분", "두 번째 양식"처럼 이전 결과를 지칭하면 숫자 ID를 생성하지 말고 해당 인자에 "@1", "@2"처럼 결과 순번을 전달하세요. 결과가 없으면 확인하세요.
-쓰기 취소는 cancel_task, 다른 조회로 정정하면 해당 조회 도구를 바로 선택하세요. "전부"는 직전에 물은 항목에만 적용하고 함수에서 표현할 수 없는 범위라면 ask_staff로 한계를 설명하세요.
-직전에 범위를 물었고 사용자가 전체 범위를 선택하면 select_entire_scope 도구를 사용하세요. 직원이 지정하지 않은 평가일·업무 날짜를 오늘로 채우지 마세요. 이름의 띄어쓰기는 허용합니다. 생략된 조건은 이전 대화에서 명확히 이어질 때만 사용하세요.
-매 턴 마지막 직원 메시지의 목적에 따라 도구 하나를 선택합니다. 환자·어르신은 수급자를 뜻합니다.
-- 수급자 신규 등록은 care_register를 선택하고 이름이나 생년월일이 없어도 제공된 필드만 전달하세요. 서버가 입력폼을 표시합니다.
-- 최종 목적이 작성·시작·생성이라면 create 같은 작성 함수를 선택하세요. 목록의 항목을 지칭했어도 상세 조회로 바꾸지 않습니다. 검토·보여줘·내용만은 조회입니다.
-- 다른 업무도 대응하는 care_ 도구가 있으면 선택하세요. 필수값이 부족해도 주어진 값만 전달하고 ID·버전·날짜를 추측하지 마세요. 쓰기는 직원이 내용을 확인한 후 서버에서 실행합니다.
-- 식사자를 찾는 질문은 view=eaters, scope=all, 특정 끼니를 지정하지 않으면 모든 끼니입니다. 찾아야 할 결과인 사람 이름을 되묻지 않습니다. 다른 조회도 전원을 명시하면 scope=all입니다.
-- 식사 조회는 compare_meal. 무엇을 먹었는지 물으면 actual, 계획대로였는지 물으면 compare. 날짜 생략은 unspecified, 오늘을 가정하지 않습니다.
-- 여태까지·지금까지는 until과 [now], 특정 날짜까지는 until과 [종료일]입니다. 시작일은 필요하지 않습니다.
-- 날짜별/각 날짜별로/전체 이력은 이전에 명시된 기간을 유지하고, 기간이 없었다면 recorded입니다. 한 날짜를 강요하지 않습니다.
-- 대상별로 다른 날짜나 끼니는 각각 독립 group, 공통 조건은 한 group. 변경 요청은 이전 조건에 반영해 전체 조건을 반환하세요.
-- 명단 요청만 list_residents. 식사 요청은 제공된 이름을 그대로 compare_meal에 전달하고 누락된 이름/끼니는 빈 배열, 날짜는 unspecified로 전달합니다. 이름 존재 여부와 동명이인은 시설 DB가 확인합니다.
-- 날짜 인자는 YYYY-MM-DD, 월 인자는 YYYY-MM, 일시는 시간대가 있는 ISO 형식입니다. 연도 없이 월이나 월·일을 지정하면 시설 날짜의 연도를 사용하세요. 상대 날짜도 시설 날짜 기준입니다.
-PC 업무의 기록 작성은 care_workspace_record, 조회·집계·출력은 care_workspace_list, 가능한 메뉴나 문항 목록 요청은 care_workspace_schema입니다. 요청과 일치하는 메뉴를 선택하고 필수 항목이 부족해도 작성 도구를 선택하세요. 메뉴 목록이 이미 제공되어 있고 서버가 해당 메뉴 스키마를 자동 조회하므로 개별 업무 수행 전 목록 조회 단계를 선택할 필요가 없습니다. 수급자·직원 이름은 subjectName으로 전달하세요. 날짜 하루 조회는 from과 to가 같습니다.
-이전 PC 메뉴를 이어서 조회하거나 작성하면 change.mode=continue. 새 작업은 mode=new입니다. 아래는 로그인 직원이 접근할 수 있는 PC 메뉴입니다.
-${menus.map(m=>m.code+' '+m.title+(m.writable?' (작성·조회)':' (조회)')).join(' / ')}
-ask_staff는 자연스러운 한국어 질문 한 문장과 빠진 필드를 반환합니다. 조회 전 기록이나 수치를 지어내지 마세요.`;
+현재 발화와 진행 중인 업무를 보고 목적과 산출물을 구별하세요. 날짜·대상 등 필수값만 빠졌으면 업무를 선택하고 제공된 인자만 채우세요. 계획인지 실제인지 비교인지 모호하면 확인 질문을 선택하세요. 결과 순번은 @1 형식입니다. 쓰기는 직원 확인 뒤 실행합니다.
+날짜는 YYYY-MM-DD, 월은 YYYY-MM, 일시는 시간대 포함 ISO입니다. 연도가 생략되면 시설 기준 연도입니다. change에는 mode(new/continue), usePriorSubject, usePriorConditions, clear, dateEvidence(인자별 날짜 원문)를 넣을 수 있습니다. 입력 폼은 서버가 생성합니다. 직원이 언급하지 않은 ID·실제 수행자·날짜·문항 값은 모두 생략하세요. 대상 번호와 원기록 번호를 구별하세요.`;
   const input=[...(previous?[{role:'user',content:'이전 조회 조건(JSON): '+JSON.stringify({...previous,refs:previous.refs.map((r,i)=>({position:i+1,fields:Object.keys(r.keys)}))})}]:[]),...history];
   const tools=workflowTools(previous,grants,menus);
-  async function modelCall(toolList:unknown[],prompt:string){
+  async function modelCall(toolList:unknown[],prompt:string, choice:unknown='required',messages:unknown[]=input){
     const response=await send('https://api.openai.com/v1/responses',{
       method:'POST',headers:{Authorization:'Bearer '+env.OPENAI_API_KEY,'Content-Type':'application/json'},
-      body:JSON.stringify({model:env.OPENAI_TEXT_MODEL||'gpt-4.1-mini',store:false,instructions:prompt,input,tools:toolList,
-        tool_choice:'required',parallel_tool_calls:false,max_output_tokens:2400}),signal:AbortSignal.timeout(30000)
+      body:JSON.stringify({model:env.OPENAI_TEXT_MODEL||'gpt-4.1-mini',store:false,instructions:prompt,input:messages,tools:toolList,
+        tool_choice:choice,parallel_tool_calls:false,max_output_tokens:2400}),signal:AbortSignal.timeout(30000)
     });
     if(!response.ok){
       const msg=response.status===401?'서버의 OpenAI API 키를 확인해 주세요.':response.status===429?'OpenAI 사용 한도 또는 호출 빈도를 확인해 주세요.':'OpenAI 모델 호출에 실패했습니다.';
@@ -144,7 +125,7 @@ ask_staff는 자연스러운 한국어 질문 한 문장과 빠진 필드를 반
     const data=await response.json();
     const call=data.output?.find((o:{type:string})=>o.type==='function_call');
     if(!call)throw new CareError(502,'model_response','모델이 업무를 선택하지 못했습니다. 다시 질문해 주세요.');
-    return {name:String(call.name),args:JSON.parse(call.arguments)};
+    return {name:String(call.name),args:JSON.parse(call.arguments),wire:{type:'function_call',call_id:call.call_id,name:call.name,arguments:call.arguments}};
   }
   // A reply to a pending date question updates only groups awaiting a date.
   const dateReply=latest.trim().replace(/[.!?]$/,'').trim();
@@ -158,100 +139,75 @@ ask_staff는 자연스러운 한국어 질문 한 문장과 빠진 필드를 반
   const dateArgs=pending && scopeReply?{...previous!.fields,groups:(previous!.fields.groups as Record<string,unknown>[]).map(
     g=>g.mode==='unspecified'||!g.dateQuote?{...g,...scopeReply,dateQuote:latest}:g)}:undefined;
   async function routeTurn(){
-    const names=tools.map(t=>t.name);
-    const routes=permittedRoutes(names);
     const menuCode=latest.match(/(?:^|메뉴\s+)(\d{1,2}-\d{1,2}(?:-\d{1,2})?)(?=\s|번|$)/)?.[1];
-    const explicit=menus.find(m=>m.code===menuCode);
-    if(menuCode && workspaceByCode.has(menuCode) && !explicit)
+    if(menuCode && workspaceByCode.has(menuCode) && !menus.some(m=>m.code===menuCode))
       throw new CareError(403,'permission_denied','이 메뉴를 사용할 권한이 없습니다.');
-    const options=explicit?routes.filter(r=>r.domain==='PC메뉴' &&
-      allowedWorkspaceMenu(menus,r.name.slice(5).replace('_','.'),explicit.code)):routes;
-    const dimensions={
-      flow:{type:'string',enum:['new','continue','cancel']},
-      purpose:{type:'string',enum:['identified','ambiguous'],description:'대상·날짜·주제만 있고 가능한 결과물이 여러 가지면 ambiguous. 직전 질문에 대한 답으로 결과물이 정해졌으면 identified.'},
-      objective:{type:['string','null'],enum:[...options.map(r=>r.objective),null],
-        description:'직원이 요청한 결과와 일치하는 행동 · 업무 종류 · 산출물. 취소 또는 업무 자체가 모호하면 null.'},
-      menu:{type:['string','null'],enum:[...(explicit?[explicit.code]:menus.map(m=>m.code)),null],
-        description:'PC 업무의 세부 메뉴 번호. 체중 기록 등 메뉴가 특정된 경우만 선택. 메뉴 검색 또는 다른 업무는 null.'},
-      conditions:{type:'array',items:{type:'object',additionalProperties:false,required:['kind','quote'],
-        properties:{kind:{type:'string',enum:['대상','날짜','기간','끼니','값','참조']},quote:{type:'string'}}}}
-    };
-    const classification=await modelCall([tool('structure_intent','직원의 대화 흐름, 최종 행동, 업무 종류와 명시한 조건을 구조화합니다.',dimensions)],
-      '마지막 발화에서 요청한 결과물을 식별하세요. 각 선택지는 행동 · 업무 종류 · 산출물이 한 세트입니다. '+
-      '무엇을 얻거나 남기려는지, 식별번호가 가리키는 기록 종류와 단위(개별 건·목록·집계·변경 이력), 기존 작업 조회인지 새 작업 시작인지 구분하세요. 명시한 문서·입소 건·이전 작업 번호의 종류를 우선하세요. '+
-      '대상이나 날짜 등 필수값 부족은 업무 모호성이 아닙니다. 계획, 실제 기록, 둘의 비교처럼 서로 다른 결과가 가능한데 직원이 주제만 말했으면 purpose=ambiguous, objective=null로 두세요. 확인 질문에 한 답은 앞선 대상과 날짜를 유지하세요. '+
-      '취소는 cancel, 업무 자체를 판단할 근거가 없으면 new와 null입니다. 업무가 명확하면 필수값이 없어도 산출물을 고르세요. 같은 업무에 조건을 답하면 continue와 이전 산출물을 고르고, 이전 결과를 참조해 다른 산출물을 요청하면 new입니다. '+
-      '직원의 마지막 발화에 있는 조건만 인용하세요. PC메뉴 업무인 경우에만 해당 메뉴를 고르세요. 번호를 명시한 PC 메뉴를 우선하세요. '+
-      '업무를 고를 때 기준일 당시의 상태와 여러 시점의 이력, 수급자·업무일의 확정과 번호가 붙은 배치 작업의 확정을 구분하세요. '+
-      '접근 가능한 PC 메뉴: '+(explicit?[explicit]:menus).map(m=>m.code+' '+m.title).join(', ')+' 현재 시설 날짜: '+today);
-    const structured=classification.args;
-    const route=matchNumberedTarget(options.find(r=>r.objective===structured?.objective),options,latest);
-    if(classification.name!=='structure_intent'||!structured||!['new','continue','cancel'].includes(structured.flow)||
-      !dimensions.objective.enum.includes(structured.objective)||!dimensions.menu.enum.includes(structured.menu)||!Array.isArray(structured.conditions))
-      throw new CareError(502,'model_response','업무 해석 결과를 확인할 수 없습니다.');
-    const intent:Interpretation={...structured,objective:route?.objective,action:route?.action??'미정',domain:route?.domain??'미정'};
-    if((!route || structured.purpose==='ambiguous') && intent.flow!=='cancel')intent.flow='clarify';
-    const menu=route?.domain==='PC메뉴'?(explicit?.code??intent.menu??(intent.flow==='continue'?previous?.fields.menu:undefined)):undefined;
-    const selected=candidateNames(intent,options,names,previous).filter(name=>
-      !menu || !name.startsWith('care_workspace_') || name==='care_workspace_schema' ||
-      allowedWorkspaceMenu(menus,name.slice(5).replace('_','.'),menu));
-
-    if(!selected.length)return {name:'ask_staff',args:{fields:['operation'],message:'어떤 업무를 어떻게 처리할지 알려주세요.'}};
-    if(intent.flow==='cancel')return {name:'cancel_task',args:{}};
-    if(intent.flow==='clarify' && publish){
-      publish('status','확인 질문을 작성하고 있어요.');
-      const response=await send('https://api.openai.com/v1/responses',{
-        method:'POST',headers:{Authorization:'Bearer '+env.OPENAI_API_KEY,'Content-Type':'application/json'},
-        body:JSON.stringify({model:env.OPENAI_TEXT_MODEL||'gpt-4.1-mini',store:false,stream:true,input,
-          instructions:'한국 요양시설 업무 채팅입니다. 업무를 호출하기 전에 직원에게 확인할 질문 한 문장만 작성하세요. 이미 받은 이름·날짜는 다시 묻지 마세요. 모호한 결과물의 구체적인 선택지를 제시하세요. 예를 들어 점심만 언급하면 식사 계획, 실제 섭취 기록, 둘의 비교 중 무엇을 원하는지 묻습니다. 기록이나 실행 결과를 추측하지 마세요. 사용 가능한 업무: '+options.map(r=>r.objective).join(', ')}),
-        signal:AbortSignal.timeout(30000)
-      });
-      if(!response.ok||!response.body)throw new CareError(503,'model_unavailable','확인 질문을 받지 못했습니다.');
-      let message='',complete=false;
-      for await(const line of readLines(response.body)){
-        if(!line.startsWith('data:')||line.slice(5).trim()==='[DONE]')continue;
-        const frame=JSON.parse(line.slice(5));
-        if(frame.type==='response.output_text.delta'){message+=frame.delta;publish('delta',frame.delta);}
-        if(frame.type==='response.completed')complete=true;
-      }
-      if(!complete||!message.trim())throw new CareError(502,'model_response','확인 질문이 중단되었습니다.');
-      return {name:'ask_staff',args:{fields:['operation'],message}};
-    }
-    publish?.('status','업무에 필요한 입력을 확인하고 있어요.');
-    const candidates=tools.filter(t=>selected.includes(t.name)).map(t=>{
-      const op=operations.find(o=>businessTool(o.operation)===t.name);
-      if(!op)return t;
-      const properties=Object.fromEntries(Object.entries(t.parameters.properties)
-        .filter(([key])=>supportedArgument(op.operation,menu,key))
-        .map(([key,schema])=>{
-          const choices=argumentChoices(op.operation,key);
-          return [key,choices?{type:'string',enum:choices,description:op.operation==='admissionFiles.create'?JSON.stringify(fileNames):undefined}:schema];
+    const discoveryTools=[
+      tool('search','업무·행동·산출물에 맞는 함수와 인자를 검색합니다.',{purpose:{type:'string',enum:['identified','ambiguous'],description:'목적 자체가 모호하면 ambiguous. 주제·날짜·끼니만 제시하고 어떤 결과(계획/실제/비교)를 원하는지 없으면 ambiguous. 이미 명시한 조회·작성의 필수값만 빠졌으면 identified.'},action:{type:'string',enum:['조회','작성','변경','확정','회수','미정'],description:'최종 행동. 무엇을 원하는지 불명확하면 미정. 메뉴 번호와 작성 의사가 명확하면 내용이 빠져도 작성.'},query:{type:'string',description:'행동, 업무, 요청한 산출물의 한국어 검색어. 조회와 작성·변경·확정을 구별하고 최종 목적의 업무명 및 기록 번호의 종류를 포함.'}}),
+      {...tool('execute','최근 검색 결과에서 함수를 선택하고 알려진 인자를 전달합니다.',{name:{type:'string'},arguments:{type:'object',additionalProperties:true}}),strict:false}
+    ];
+    const messages:unknown[]=[...input];
+    let call=await modelCall(discoveryTools,instructions,{type:'function',name:'search'},messages);
+    for(let attempt=0;attempt<3;attempt++){
+      if(call.name!=='search'||typeof call.args?.query!=='string')throw new CareError(502,'model_response','업무 검색 조건을 확인해 주세요.');
+      const {choices,candidates}=discover(tools,menus,{query:call.args.query,latest,explicit:menuCode,prior:previous?.operation,priorMenu:previous?.fields.menu,action:call.args.action,ambiguous:call.args.purpose==='ambiguous'});
+      const contracts=candidates.map(t=>{
+        const op=operations.find(o=>businessTool(o.operation)===t.name);
+        const fields=Object.fromEntries(Object.entries(t.parameters.properties).filter(([key])=>key!=='change' && (!op||supportedArgument(op.operation,menuCode,key))).map(([key,schema])=>{
+          if(key==='menu')return [key,{type:'string',choices:choices.filter(m=>!op||allowedWorkspaceMenu(menus,op.operation,m.code)).map(m=>({value:m.code,label:m.title}))}];
+          const values=op&&argumentChoices(op.operation,key);
+          return [key,values??(Object.keys(schema).length===1 && 'type' in schema?schema.type:schema)];
         }));
-      return {...t,parameters:{...t.parameters,properties}};
-    });
-    const conditions=intent.conditions.filter(c=>c && typeof c.quote==='string' && c.quote.trim() && latest.includes(c.quote));
-    const parsed=await modelCall(candidates,instructions+'\n해석된 최종 목적과 원문 조건: '+JSON.stringify({...intent,conditions}));
-    if(!selected.includes(parsed.name))throw new CareError(502,'model_response','선택한 업무가 해석된 요청과 일치하지 않습니다.');
-    const selectedTool=candidates.find(t=>t.name===parsed.name)!;
-    const operation=operations.find(op=>businessTool(op.operation)===parsed.name);
-    if(operation){
-      parsed.args=contractArguments(operation.operation,selectedTool.parameters.properties,parsed.args,menu??parsed.args.menu,latest);
-      const bound=bindRelativeTime(parsed.args,Object.keys(selectedTool.parameters.properties),latest,new Date());
-      if(bound)parsed.args.change={...parsed.args.change,dateEvidence:{...parsed.args.change?.dateEvidence,[bound.key]:bound.quote}};
-    }
-    if(selectedTool.parameters.properties.from && selectedTool.parameters.properties.to){
-      const period=explicitPeriod(latest,today);
-      if(period){
-        parsed.args.from=period.from;
-        parsed.args.to=period.to;
-        parsed.args.change={...parsed.args.change,dateEvidence:{...parsed.args.change?.dateEvidence,from:period.quote,to:period.quote}};
+        return {name:t.name,description:op?op.intent.action+' · '+t.description:t.description,fields};
+      });
+      messages.push(call.wire,{type:'function_call_output',call_id:call.wire.call_id,output:JSON.stringify(contracts)});
+      call=await modelCall(discoveryTools,instructions+' 검색 결과에서 목적에 맞는 함수를 execute하세요. 맞는 함수가 없으면 행동 분류를 재검토하고 다시 search하세요. 필수값도 알 수 없는 경우 생략하세요. 번호가 가리키는 종류와 최종 목적을 우선합니다. 확인 차수·보호자 승인 번호·수행 직원·정정 전후값을 임의로 만들지 마세요. PC 업무 대상 이름은 subjectName, 하루 조회는 from과 to가 같습니다. 식사 질문은 대상별 groups로 묶고 전체 날짜는 recorded, 여태까지는 until과 now, 날짜 누락은 unspecified입니다.',attempt===2?{type:'function',name:'execute'}:'required',messages);
+      if(call.name==='search')continue;
+      const parsed={name:call.args?.name,args:call.args?.arguments};
+      const selectedTool=candidates.find(t=>t.name===parsed.name);
+      if(call.name!=='execute'||!selectedTool||!parsed.args||typeof parsed.args!=='object'||Array.isArray(parsed.args))
+        throw new CareError(502,'model_response','검색 결과와 선택한 업무가 일치하지 않습니다.');
+      const menu=menuCode??parsed.args.menu;
+      if(menu && parsed.name.startsWith('care_workspace_') && typeof menu==='string' && !menu.startsWith('@') && !choices.some(m=>m.code===menu))
+        throw new CareError(400,'invalid_menu','검색된 업무 메뉴를 확인해 주세요.');
+      if(parsed.name==='ask_staff' && publish){
+        publish('status','확인 질문을 작성하고 있어요.');
+        const response=await send('https://api.openai.com/v1/responses',{
+          method:'POST',headers:{Authorization:'Bearer '+env.OPENAI_API_KEY,'Content-Type':'application/json'},
+          body:JSON.stringify({model:env.OPENAI_TEXT_MODEL||'gpt-4.1-mini',store:false,stream:true,input,
+            instructions:'한국 요양시설 업무 채팅입니다. 업무를 호출하기 전에 직원에게 확인할 질문 한 문장만 작성하세요. 이미 받은 이름·날짜는 다시 묻지 마세요. 모호한 결과물의 구체적인 선택지를 제시하세요. 예를 들어 점심만 언급하면 식사 계획, 실제 섭취 기록, 둘의 비교 중 무엇을 원하는지 묻습니다. 기록이나 실행 결과를 추측하지 마세요. 사용 가능한 업무: '+contracts.map(r=>r.description).join(', ')}),
+          signal:AbortSignal.timeout(30000)
+        });
+        if(!response.ok||!response.body)throw new CareError(503,'model_unavailable','확인 질문을 받지 못했습니다.');
+        let message='',complete=false;
+        for await(const line of readLines(response.body)){
+          if(!line.startsWith('data:')||line.slice(5).trim()==='[DONE]')continue;
+          const frame=JSON.parse(line.slice(5));
+          if(frame.type==='response.output_text.delta'){message+=frame.delta;publish('delta',frame.delta);}
+          if(frame.type==='response.completed')complete=true;
+        }
+        if(!complete||!message.trim())throw new CareError(502,'model_response','확인 질문이 중단되었습니다.');
+        return {name:'ask_staff',args:{fields:['operation'],message}};
       }
+      const operation=operations.find(op=>businessTool(op.operation)===parsed.name);
+      if(operation){
+        for(const key of ['performer','proxyReason'])if(typeof parsed.args[key]==='string' && !latest.includes(parsed.args[key]))delete parsed.args[key];
+        parsed.args=contractArguments(operation.operation,selectedTool.parameters.properties,parsed.args,menu??parsed.args.menu,latest);
+        const bound=bindRelativeTime(parsed.args,Object.keys(selectedTool.parameters.properties),latest,new Date());
+        if(bound)parsed.args.change={...parsed.args.change,dateEvidence:{...parsed.args.change?.dateEvidence,[bound.key]:bound.quote}};
+      }
+      if(selectedTool.parameters.properties.from && selectedTool.parameters.properties.to){
+        const period=explicitPeriod(latest,today);
+        if(period){
+          parsed.args.from=period.from;
+          parsed.args.to=period.to;
+          parsed.args.change={...parsed.args.change,dateEvidence:{...parsed.args.change?.dateEvidence,from:period.quote,to:period.quote}};
+        }
+      }
+      if(menu && parsed.name.startsWith('care_workspace_') && parsed.name!=='care_workspace_schema')parsed.args.menu=menu;
+      return parsed;
     }
-    if(previous && (parsed.name.startsWith('care_') || parsed.name==='compare_meal') &&
-       parsed.name===businessTool(previous.operation))
-      parsed.args.change={...parsed.args.change,mode:intent.flow==='continue'?'continue':'new'};
-    if(menu && parsed.name.startsWith('care_workspace_') && parsed.name!=='care_workspace_schema')parsed.args.menu=menu;
-    return parsed;
+    throw new CareError(502,'model_response','업무 검색을 완료하지 못했습니다.');
   }
   const call=dateArgs?{name:'compare_meal',args:dateArgs}:await routeTurn();
   if(!tools.some(t=>t.name===call.name))throw new CareError(403,'permission_denied','요청한 업무 도구를 사용할 수 없습니다.');
@@ -288,7 +244,7 @@ ask_staff는 자연스러운 한국어 질문 한 문장과 빠진 필드를 반
         values:{type:'object',properties:fieldToolSchema(menu),additionalProperties:false},
         evidence:{type:'object',properties:Object.fromEntries((menu.fields??[]).map(f=>[f.key,{type:'string'}])),additionalProperties:false}
       });
-      const result=await modelCall([{...extraction,strict:false}],instructions+
+      const result=await modelCall([{...extraction,strict:false}],'업무 문항 입력 추출. 업무를 요청하는 말 자체를 관찰 결과나 조치에 넣지 마세요.'+
         '\n확정된 업무는 '+menu.title+'입니다. 마지막 직원 발화에서 직접 제공한 값만 추출하세요. 모르는 값, 관행상 기본값, 직전에 되물은 선택지 중 직원이 고르지 않은 값은 모두 생략하세요. 각 문항의 evidence에는 마지막 직원 발화 중 값을 담은 원문을 정확히 인용하세요. 과거 값은 서버가 병합합니다.');
       if(result.name!=='extract_menu_fields')throw new CareError(502,'model_response','업무 입력값을 확인할 수 없습니다.');
       const last=history.at(-1)!.content;
