@@ -6,8 +6,31 @@ web에 독립 SvelteKit 프로젝트를 둡니다. docs/business에는 고용주
 
 [원본 명세 기준 기능 구현 현황](docs/implementation-status.md)에서 구현된 DB·API·채팅과 메뉴별 남은 작업을 확인할 수 있습니다. 직원이 사용할 메뉴별 질문과 입력 예시는 [직원용 업무·질문 안내](docs/staff-questions.md)에 정리했습니다.
 
-## 실행
-Node.js 24.22 이상에서 web 디렉터리로 이동해 npm ci를 실행합니다. npm run dev로 실행한 뒤 ‘테스트 계정으로 로그인’을 누르면 개발용 직원 계정(staff@example.test)으로 접속합니다. Google 인증 정보를 입력할 필요가 없습니다. 운영 빌드에서 Google 로그인을 사용하려면 .env.example을 .env로 복사하고 Google 웹 클라이언트 식별자·비밀키, 등록된 콜백 주소와 허용할 직원 이메일을 지정합니다. 로컬 개발 주소는 http://localhost:5173 입니다. 운영은 HTTPS를 사용합니다. Google 계정 확인 후 승인된 직원만 8시간 세션을 얻습니다. 계정 제거 시 활성 세션도 폐기하는 운영 기능은 후속 범위입니다. npm run check, npm run build로 검증합니다.
+## 웹 실행
+
+Node.js 24.22 이상과 npm이 있는 macOS·Linux에서 프로젝트 루트의 스크립트를 실행합니다.
+
+```sh
+./start-web.sh
+```
+
+[개발 서버](http://127.0.0.1:5173/)에서 **테스트 계정으로 로그인**을 선택합니다. 스크립트는 Node.js 버전, npm, 잠금 파일과 설치된 패키지 트리를 확인합니다. 의존성이 빠졌거나 잠금 버전과 다르면 `npm ci --include=dev`로 설치합니다. 터미널에서 Ctrl+C로 종료합니다.
+
+식사 비교용 예시 기록이 필요한 시연은 `./start-web.sh --demo`로 실행하고 [시연 서버](http://127.0.0.1:5174/)에 접속합니다. 시연 중 저장한 내용은 서버 종료 시 임시 DB와 함께 삭제됩니다.
+
+### 업무 채팅 키 설정
+
+1. [OpenAI API 키 관리](https://platform.openai.com/api-keys)에서 사용할 프로젝트의 키를 생성합니다. 해당 프로젝트에 API 사용 한도와 모델 접근 권한이 있어야 합니다.
+2. 프로젝트 루트에서 아래 명령으로 설정 파일을 준비합니다. 기존 파일이 있으면 그대로 사용합니다.
+
+   ```sh
+   (umask 077; test -f web/.env || cp web/.env.example web/.env)
+   ```
+
+3. 편집기로 `web/.env`를 열고 `OPENAI_API_KEY=` 뒤에 발급받은 값을 붙여 넣습니다. `OPENAI_TEXT_MODEL`에는 함수 호출을 지원하는 모델 ID를 입력합니다. 이 프로젝트의 실측 모델은 `gpt-5.4-mini`입니다. 실제 키는 Git에서 제외되는 `web/.env`에만 보관합니다.
+4. 서버를 실행하고 테스트 계정으로 로그인한 뒤 업무 채팅에 “수급자 목록을 보여줘”를 입력해 확인합니다. 키를 나중에 설정해도 테스트 로그인과 PC 메뉴를 먼저 사용할 수 있습니다.
+
+운영 Google 로그인에는 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `MTECH_STAFF_EMAILS`를 설정합니다. Google 웹 클라이언트에 실제 접속 도메인의 HTTPS 콜백 주소를 등록합니다. 로컬 OAuth를 사용할 때도 시작 주소의 호스트와 등록한 콜백 호스트를 일치시킵니다. 개발용 테스트 로그인에는 Google 설정이 필요하지 않습니다. 운영에서는 승인된 직원에게 8시간 세션을 발급합니다. 계정 제거 시 활성 세션 폐기는 후속 범위입니다. 코드와 빌드는 `web`에서 `npm run check`, `npm run build`로 검증합니다.
 
 ## 시설 데이터와 업무 API
 
