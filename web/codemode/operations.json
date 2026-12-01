@@ -1371,5 +1371,8 @@
     ],
     "permission": "care.correct",
     "details": "actual에 전체 수정값 status, actualDiet·actualHelp·intake(제공시), reason(미제공시). 제공시는 performer에 실제 직원 ID 필수. 다른 직원의 수행 기록은 proxyReason 필수."
-  }
+  },
+  {"operation": "evidence.profile", "intent": {"domain": "수급자", "action": "조회"}, "description": "수급자 프로필, 생년월일과 입소일 및 재원 기간 조회", "requirement": "CF01 · 1-1", "method": "GET", "path": "/api/residents/{residentId}/evidence", "fields": {"residentId": "integer"}, "required": ["residentId"], "details": "수급자 기본 프로필을 확인합니다.", "aliases": ["프로필", "환자 정보"], "permission": "care.read"},
+  {"operation": "evidence.photos", "intent": {"domain": "수급자", "action": "조회"}, "description": "수급자에게 이미 등록한 증빙 사진 미리보기 및 설명 조회", "requirement": "CF01 · 1-1", "method": "GET", "path": "/api/residents/{residentId}/evidence/photos", "fields": {"residentId": "integer"}, "required": ["residentId"], "details": "증빙 보여줘, 촬영한 사진, 제출한 서류 등 기존 사진을 촬영일순으로 열람합니다.", "aliases": ["증빙", "등록 사진", "증빙 사진 목록", "증빙 보여줘", "미리보기", "증빙 자료"], "permission": "care.read"},
+  {"operation": "evidence.captureQr", "intent": {"domain": "수급자", "action": "조회"}, "description": "수급자 증빙 촬영 QR 코드 표시", "requirement": "CF01 · 1-1", "method": "GET", "path": "/api/residents/{residentId}/evidence/capture-link", "fields": {"residentId": "integer"}, "required": ["residentId"], "details": "휴대폰에서 증빙을 촬영할 수 있도록 수급자 전용 QR을 표시합니다.", "aliases": ["QR", "큐알", "촬영 코드", "채증 QR"], "permission": "evidence.capture"}
 ]

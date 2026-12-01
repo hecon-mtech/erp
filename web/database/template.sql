@@ -438,3 +438,16 @@ FROM meal_record m LEFT JOIN meal_attribution a ON a.meal_id=m.id
 LEFT JOIN meal_correction c ON c.id=(SELECT n.id FROM meal_correction n WHERE n.meal_id=m.id ORDER BY n.revision DESC LIMIT 1);
 
 COMMIT;
+CREATE TABLE IF NOT EXISTS capture_grant (
+  digest TEXT PRIMARY KEY, resident_id INTEGER NOT NULL REFERENCES resident(id),
+  issuer TEXT NOT NULL REFERENCES staff(google_sub), expires_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS resident_photo (
+  photo_id TEXT PRIMARY KEY, resident_id INTEGER NOT NULL REFERENCES resident(id),
+  grant_digest TEXT NOT NULL, actor TEXT NOT NULL REFERENCES staff(google_sub),
+  request_key TEXT NOT NULL, checksum TEXT NOT NULL, object_key TEXT NOT NULL UNIQUE,
+  mime TEXT NOT NULL, ready INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL DEFAULT(unixepoch()),
+  UNIQUE(grant_digest,request_key)
+) STRICT;
+CREATE INDEX IF NOT EXISTS resident_photo_list ON resident_photo(resident_id,ready,created_at);
+INSERT OR IGNORE INTO role_permission VALUES ('admissions_clerk','evidence.capture'),('care_worker','evidence.capture'),('assessor','evidence.capture');

@@ -22,6 +22,9 @@ function dashboard(result:ReturnType<typeof facilityDashboard>):Presentation {
 }
 
 export function presentCommand(operation:string,description:string,method:string,result:any,args:Record<string,unknown>,menuTitle?:string):Presentation {
+  if(operation==='evidence.captureQr')return {message:result.name+' 증빙 촬영 QR',sections:[]};
+  if(operation==='evidence.photos')return {message:result.name+' 등록 증빙',sections:[]};
+  if(operation==='evidence.profile')return {message:result.name+' 프로필',sections:[]};
   if(operation==='facility.dashboard')return dashboard(result);
   const sections=reportSections(result,'업무 상세',typeof args.menu==='string'?args.menu:undefined);
   if(operation==='admit'){

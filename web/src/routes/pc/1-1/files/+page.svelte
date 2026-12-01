@@ -1,4 +1,5 @@
 <script lang="ts">
+  import EvidenceCard from '#lib/pc/EvidenceCard.svelte';
   import DetailPage from '#lib/pc/DetailPage.svelte';
   import {Button} from '#lib/components/ui/button/index.js';
   import {Input} from '#lib/components/ui/input/index.js';
@@ -9,6 +10,7 @@
 <svelte:head><title>입소 서류와 처리 이력 · MTech</title></svelte:head>
 <DetailPage>
   <a href={resolve('/pc/[[menu]]',{menu:'1-1'})}>수급자 목록</a><h1>입소 서류와 처리 이력</h1>
+  {#if data.residentId}{#key data.residentId}<EvidenceCard residentId={data.residentId}/>{/key}{/if}
   {#if form?.message}<p role="alert">{form.message}</p>{/if}
   <form method="GET">
     <label>수급자<select name="residentId" required><option value="">선택</option>{#each data.residents as r (r.residentId)}<option value={r.residentId} selected={r.residentId===data.residentId}>{r.name} · {r.birthDate} · {r.residentId}</option>{/each}</select></label>

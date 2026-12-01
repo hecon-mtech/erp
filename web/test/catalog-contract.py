@@ -40,6 +40,14 @@ class CatalogContract(FacilityServer):
         stay = call('admit','meal_staff',residentId=resident,admittedAt=at('08:00'))['admissionId']
         call('changeGrade','meal_staff',residentId=resident,effectiveOn=date,validUntil=date,grade='2')
         call('moveRoom','meal_staff',admissionId=stay,effectiveAt=at('09:00'),roomName='301호')
+        profile=call('evidence.profile','meal_staff',residentId=resident)
+        self.assertEqual((resident,'검수대상',date), (profile['residentId'],profile['name'],profile['stays'][0]['admittedOn']))
+        self.assertEqual(f'/api/residents/{resident}/evidence/qr',profile['qrPath'])
+        self.assertIsNone(call('evidence.profile','reader',residentId=resident)['qrPath'])
+        self.assertEqual([],call('evidence.photos','reader',residentId=resident)['photos'])
+        qr=call('evidence.captureQr','meal_staff',residentId=resident)
+        self.assertEqual(profile['qrPath'],qr['qrPath'])
+        self.assertEqual(403,self.code('reader','evidence.captureQr',residentId=resident)[0])
         listed = call('residents.list',at=at('09:00'))['residents']
         row = call('residents.get',residentId=resident,at=at('09:00'))
         self.assertIn(row, listed)

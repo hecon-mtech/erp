@@ -8,6 +8,8 @@
   import type {ChatField} from './field-types.ts';
   import {Button} from '#lib/components/ui/button/index.js';
   import {Input} from '#lib/components/ui/input/index.js';
+  import EvidencePreview, {type EvidencePhoto} from '#lib/pc/EvidencePreview.svelte';
+  import EvidenceCard from '#lib/pc/EvidenceCard.svelte';
   import Orbit from './Orbit.svelte';
   import ResidentRegistration from './ResidentRegistration.svelte';
   import MealEvidence from './MealEvidence.svelte';
@@ -16,7 +18,7 @@
   const statusLabel={admitted:'입소 중',discharged:'퇴소',not_admitted:'미입소'};
   type Item={residentId:number;name:string;date:string|null;meal:string;stays:Stay[]};
   const meals:Record<string,string>={breakfast:'아침',lunch:'점심',dinner:'저녁',snack:'간식'};
-  type Message={role:'user'|'assistant';content:string;items?:Item[];view?:string;reviewToken?:string;tools?:string[];table?:Table;sections?:ReportSection[];residents?:Resident[]};
+  type Message={role:'user'|'assistant';content:string;gallery?:{photos:EvidencePhoto[];photoError:string};qrPath?:string;evidenceId?:number;items?:Item[];view?:string;reviewToken?:string;tools?:string[];table?:Table;sections?:ReportSection[];residents?:Resident[]};
   let fields=$state<ChatField[]>([]);
   let input=$state(''), busy=$state(false), messages=$state<Message[]>([]);
   let choices=$state<Person[]>([]), continuation=$state<string|null>(null), hasNext=$state(false);
@@ -62,7 +64,7 @@
           if(previous)previous.reviewToken=undefined;
         }
         if(!res.ok||reply.status==='error'){errorTools=tools;throw new Error(reply.error?.message??reply.message??'응답을 받지 못했습니다.');}
-        messages.push({role:'assistant',content:reply.message,reviewToken:reply.result?.form==='confirm'?reply.result.continuation:undefined,tools,table:reply.result?.table,sections:reply.result?.sections,residents:reply.result?.residents,items:reply.result?.items,view:reply.result?.view});
+        messages.push({role:'assistant',content:reply.message,gallery:reply.operation==='evidence.photos' && reply.status==='success'?reply.result?.data:undefined,qrPath:reply.operation==='evidence.captureQr' && reply.status==='success'?reply.result?.data?.qrPath:undefined,evidenceId:['evidence.profile','residents.get'].includes(reply.operation) && reply.status==='success'?reply.result?.data?.residentId:undefined,reviewToken:reply.result?.form==='confirm'?reply.result.continuation:undefined,tools,table:reply.result?.table,sections:reply.result?.sections,residents:reply.result?.residents,items:reply.result?.items,view:reply.result?.view});
         fields=reply.result?.fields??[];form=reply.result?.form??'';initialName=reply.result?.name??'';initialBirthDate=reply.result?.birthDate??'';
         choices=reply.result?.people??[];continuation=reply.result?.continuation??null;hasNext=Boolean(reply.result?.nextPage);input='';
       }
@@ -84,7 +86,9 @@
     {#each messages as m,i (i)}
       <article class:user={m.role==='user'}>
         {#if m.role==='assistant'}<div class="sender"><Orbit mini/><strong>업무 채팅</strong></div>{/if}
-        <p>{m.content}</p>
+        {#if !m.evidenceId}<p>{m.content}</p>{/if}
+        {#if m.gallery}<EvidencePreview photos={m.gallery.photos} photoError={m.gallery.photoError}/>{/if}
+        {#if m.qrPath}<img class="capture-qr" width="224" height="224" src={m.qrPath} alt={m.content}/>{/if}
         {#if m.residents?.length}
           <ul class="residents">
             {#each m.residents as resident (resident.residentId)}
@@ -103,6 +107,7 @@
             <MealEvidence {stay} view={m.view}/>
           {/each}
         {/each}
+        {#if m.evidenceId}<EvidenceCard residentId={m.evidenceId}/>{/if}
         {#if m.table}<ReportTable table={m.table}/>{/if}
         {#each m.sections??[] as section,n (n)}
           <details open={!m.table && m.sections?.length===1}>
@@ -136,7 +141,7 @@
       <Input id="meal-question" aria-label="메시지" bind:value={input} maxlength={2000} disabled={busy} placeholder="업무에 대해 물어보세요" autocomplete="off"/>
       <Button class="send" type="submit" aria-label={busy?'조회 중':'메시지 보내기'} disabled={busy||!input.trim()}>{busy?'…':'↑'}</Button>
     </form>
-    <small>질문은 OpenAI로 전달되며, 기록은 시설 서버에서 조회합니다.</small>
+    <small>업무 기록은 시설 서버에서 조회합니다. 질문과 설명을 생성할 증빙 사진은 OpenAI로 전달됩니다.</small>
   </div>
   {#if !messages.length}
     <div class="examples" role="group" aria-label="질문 예시">
@@ -151,6 +156,7 @@
   {/if}
 </section>
 <style>
+  .capture-qr{display:block;width:min(224px,100%);height:auto;border-radius:12px}
 .workspace.empty{justify-content:center;padding-block:clamp(16px,4vh,48px);gap:16px}
 .empty .dock{position:static;margin:0;padding:0;background:none}
 .empty .intro{margin:0;min-height:clamp(100px,16vh,160px);justify-content:center}

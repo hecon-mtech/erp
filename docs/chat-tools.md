@@ -114,7 +114,7 @@ POST /api/chat  [시설 서버]
 | `mtech-care` MCP의 `search` | 한국어 업무어 또는 함수명으로 카탈로그를 검색한다. |
 | `mtech-care` MCP의 `execute` | 격리된 코드에서 `call({operation, arguments})`을 실행한다. 웹 채팅의 실행 진입점은 `POST /api/code-mode/execute`다. |
 
-## 업무 함수 59개
+## 업무 함수 60개
 
 ‘채팅 도구’는 모델에 제공되는 이름이고 ‘업무 함수’는 Code Mode 입력의 `operation` 값이다. 로그인한 직원에게는 권한이 있는 후보만 제공한다. ‘필요 권한’은 카탈로그에 선언된 기본 권한이며 일부 업무는 추가 권한과 메뉴·대상 범위도 검사한다. 필수·선택 인자와 상세 규칙은 [함수 카탈로그](../web/codemode/operations.json), 원본 명세 번호와 검증 범위는 [구현 현황](implementation-status.md)에서 확인한다.
 
@@ -251,3 +251,11 @@ POST /api/chat  [시설 서버]
 |---|---|---|---|---|
 | `family.shareIssue` | `care_family_shareIssue` | 보호자에게 온라인 열람을 허용하는 새 공개 링크 발급 | `POST /api/family-shares` | `pc.family.write` |
 | `family.shareRevoke` | `care_family_shareRevoke` | 특정 보호자 문서 링크 즉시 회수 | `POST /api/family-shares/{shareId}/revoke` | `pc.family.write` |
+
+### 수급자 사진 증빙
+
+`evidence.profile({residentId})`은 이름·만 나이와 입소일·재원 기간을 프로필로 표시합니다. **등록 사진**을 펼치면 날짜·종류 목록을 조회하고 선택한 원본을 엽니다. “예시가람 증빙 촬영 QR 보여줘”는 `evidence.captureQr({residentId})`로 촬영 권한을 확인하고 채팅에 QR을 표시합니다.
+
+“예시가람 증빙 보여줘”는 `evidence.photos({residentId})`로 등록 사진을 조회합니다. 채팅에서 한 장씩 열람하며 촬영일·종류와 실제 이미지에서 생성한 한두 문장의 설명을 표시합니다.
+
+미리보기를 열면 시설 서버가 직원 권한으로 해당 원본을 읽고 OpenAI 비전 모델에 이미지를 전달합니다. 기본 모델은 `gpt-4.1-mini`이고 `OPENAI_VISION_MODEL`로 변경할 수 있습니다. 동일 이미지·모델의 설명은 서버 메모리에 최대 128개까지 재사용합니다. 1픽셀 PNG는 크기만 안내합니다.

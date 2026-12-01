@@ -21,11 +21,22 @@ export function authorize(event: RequestEvent) {
     if(!grants.size)throw new CareError(403,'permission_denied','등록된 업무 권한이 없습니다.');
     return { staff, operation: null };
   }
+  if(event.request.method==='GET' && route==='/api/residents/[residentId]/evidence/qr'){
+    requirePermission(staff.id,'care.read');
+    requirePermission(staff.id,'evidence.capture');
+    return {staff,operation:null};
+  }
+  if((event.request.method==='GET' && route==='/api/residents/[residentId]/evidence/[photoId]') ||
+     (event.request.method==='POST' && route==='/api/residents/[residentId]/evidence/[photoId]/description')){
+    requirePermission(staff.id,'care.read');
+    return {staff,operation:null};
+  }
   const method = event.request.method === 'HEAD' ? 'GET' : event.request.method;
   const op = routes.get(method + ' ' + route);
   if (!op?.permission)
     throw new CareError(403, 'permission_denied', '이 업무를 처리할 권한이 없습니다.');
   requirePermission(staff.id, op.permission);
+  if(op.operation==='evidence.captureQr') requirePermission(staff.id,'care.read');
   if(op.operation==='family.shareIssue') requirePermission(staff.id,'month_review.write');
   if (op.operation.startsWith('review.')) {
     requirePermission(staff.id,'care.read');

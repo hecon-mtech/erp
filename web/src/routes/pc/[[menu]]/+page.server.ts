@@ -45,6 +45,7 @@ export const load:PageServerLoad=async({cookies,params,url,fetch,setHeaders})=>{
     const data=await read('/api/residents?'+new URLSearchParams({at}));
     const residents:Resident[]=data.residents.filter((r:Resident)=>match(r.name));
     if(screen==='roster')report={columns:['수급자 번호','이름','생년월일','입소 상태','인정등급','생활실'],
+      links:residents.map(r=>[null,'/pc/1-1/files?residentId='+r.residentId]),
       rows:residents.map(r=>[String(r.residentId),r.name,r.birthDate,statusLabels[r.status],r.grade??'—',r.roomName??'—'])};
     else report={columns:['상태','인원'],rows:['admitted','discharged','not_admitted'].map(status=>[statusLabels[status],String(residents.filter(r=>r.status===status).length)])};
   }

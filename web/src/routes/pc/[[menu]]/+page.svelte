@@ -1,4 +1,5 @@
 <script lang="ts">
+  import EvidenceCard from '#lib/pc/EvidenceCard.svelte';
   import TableViewport from '#lib/pc/TableViewport.svelte';
   import {Button} from '#lib/components/ui/button/index.js';
   import {Input} from '#lib/components/ui/input/index.js';
@@ -75,6 +76,9 @@
         {/if}
       {/if}
       {#if data.screen==='outings'}<Button variant="outline" onclick={()=>window.print()}>내역 출력</Button>{/if}
+      {#if data.screen==='roster' && data.report.rows.length===1}
+        {#key data.report.rows[0][0]}<EvidenceCard residentId={Number(data.report.rows[0][0])}/>{/key}
+      {/if}
       {#if data.report.columns.length}
         <TableViewport><table><thead><tr>{#each data.report.columns as c (c)}<th>{c}</th>{/each}</tr></thead>
           <tbody>{#each data.report.rows as row,i (i)}<tr>{#each row as v,j (j)}<td>{#if data.report.links?.[i]?.[j]}<a href={data.report.links[i][j]}>{v}</a>{:else}{v}{/if}</td>{/each}</tr>{:else}<tr><td colspan={data.report.columns.length}>조회된 기록이 없습니다.</td></tr>{/each}</tbody>
